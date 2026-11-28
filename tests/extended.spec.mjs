@@ -5,6 +5,7 @@ async function setup(page){
  const state={calls:[],mode:'normal'};
  await page.addInitScript(()=>{if(!sessionStorage.getItem('qa-init')){sessionStorage.setItem('qa-init','1');sessionStorage.setItem('rot-account','qa');sessionStorage.setItem('rot-or-key','mock')}});
  await page.route('https://openrouter.ai/api/v1/**',async r=>{
+ if(r.request().url().endsWith('/models'))return r.fulfill({json:{data:[{id:'mock:free',pricing:{prompt:'0',completion:'0'},context_length:131072,architecture:{output_modalities:['text']},supported_parameters:['response_format','temperature']}]}});
  if(r.request().url().endsWith('/key'))return r.fulfill({json:{data:{usage:0,limit:null}}});
  const b=r.request().postDataJSON();state.calls.push(b);
  if(state.mode==='network')return r.abort();
@@ -39,3 +40,5 @@ test('disconnect, reconnect, replace and erase',async({page})=>{
 });
 for(const mode of ['expired','server','network'])test('API '+mode,async({page})=>{const s=await setup(page);await save(page);s.mode=mode;await target(page);await page.locator('#jd').fill('Java engineer');await page.locator('#prompt').click();await expect(page.locator('#status')).toContainText(mode==='expired'?'Connection expired':mode==='server'?'503':/fetch/i);await expect(page.locator('#approve')).toBeDisabled();await expect(page.locator('#prompt')).toBeEnabled();});
 for(const width of [360,393,412])test('mobile '+width,async({page})=>{await page.setViewportSize({width,height:800});await setup(page);await save(page);for(const section of ['profile','target','usage']){await page.evaluate(s=>window.rotNavigate(s),section);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}});
+
+test('section selection and full JD file import',async({page})=>{const s=await setup(page);await save(page);await expect(page.locator('#lines input')).toHaveCount(2);await page.locator('#lines button').click();await expect(page.locator('#lines input:checked')).toHaveCount(0);await page.locator('#lines button').click();await expect(page.locator('#lines input:checked')).toHaveCount(2);await target(page);let jd='Java backend engineer. '.repeat(1000);await page.locator('#jdfile').setInputFiles({name:'job.txt',mimeType:'text/plain',buffer:Buffer.from(jd)});await expect(page.locator('#jd')).toHaveValue(jd);await page.locator('#prompt').click();await expect(page.locator('#approve')).toBeEnabled();expect(JSON.parse(s.calls.at(-1).messages[1].content).jd).toBe(jd);});
