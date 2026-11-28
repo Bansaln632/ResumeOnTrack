@@ -1,0 +1,24 @@
+name: Cloudflare Pages connection check
+on:
+  push:
+    branches: [privacy-license-migration]
+    paths: ['.github/workflows/cloudflare-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check Pages API access (read only)
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: d139723e7fbd03c5d41f13a3673f799
+        run: |
+          set -eu
+          test -n "$CF_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          curl --silent --show-error --fail-with-body --max-time 30 \
+            -H "Authorization: Bearer $CF_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/pages/projects" \
+            | jq -e 'if .success then [.result[] | {name, subdomain, production_branch}] else error("Pages API rejected request") end'
