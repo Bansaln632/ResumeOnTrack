@@ -14,7 +14,7 @@ jobs:
       - name: Diagnose Cloudflare API access (read only)
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT: d139723e7fbd03c5d41f13a3673f799
+          CF_ACCOUNT: d139723e7fbd03c5d41f13a36735f799
         run: |
           set -eu
           test -n "$CF_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN"; exit 1; }
