@@ -5,19 +5,46 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: desktop-chromium
+            engine: chromium
+          - profile: desktop-firefox
+            engine: firefox
+          - profile: desktop-webkit
+            engine: webkit
+          - profile: iphone-webkit
+            engine: webkit
+          - profile: ipad-webkit
+            engine: webkit
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npm install --no-save @playwright/test@1.51.1 jszip@3.10.1
-      - run: npx playwright install --with-deps chromium
-      - run: npx playwright test --reporter=list,html
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Configure browser and device
+        env:
+          PROFILE: ${{ matrix.profile }}
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          cat > playwright.matrix.config.mjs <<'EOF'
+          import { defineConfig, devices } from '@playwright/test';
+          import base from './playwright.config.mjs';
+          const profile=process.env.PROFILE;
+          const engine=process.env.ENGINE;
+          const device=profile==='iphone-webkit'?devices['iPhone 13']:profile==='ipad-webkit'?devices['iPad (gen 7)']:{viewport:{width:1440,height:900}};
+          export default defineConfig({...base,workers:2,projects:[{name:profile,use:{...base.use,...device,browserName:engine},grepInvert:engine==='chromium'?undefined:/PDF import from actual Chromium PDF|PDF export produces PDF bytes/}]});
+          EOF
+          npx playwright test --config=playwright.matrix.config.mjs --reporter=list,html
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: qa-report
+          name: qa-report-${{ matrix.profile }}
           path: |
             playwright-report/
             test-results/
