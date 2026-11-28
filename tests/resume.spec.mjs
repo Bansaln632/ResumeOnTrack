@@ -7,11 +7,12 @@ test('resume lifecycle, exports, errors and isolation', async ({page})=>{
  await page.addInitScript(()=>{if(!sessionStorage.getItem('qa-init')){sessionStorage.setItem('qa-init','1');sessionStorage.setItem('rot-account','qa');sessionStorage.setItem('rot-or-key','mock');}});
  await page.route('https://openrouter.ai/api/v1/**',async route=>{
  const url=route.request().url();
+ if(route.request().url().endsWith('/models'))return route.fulfill({json:{data:[{id:'mock:free',pricing:{prompt:'0',completion:'0'},context_length:131072,architecture:{output_modalities:['text']},supported_parameters:['response_format','temperature']}]}});
  if(url.endsWith('/key'))return route.fulfill({json:{data:{usage:0,limit:null}}});
  calls++;
  if(mode==='rate')return route.fulfill({status:429,json:{}});
  const body=route.request().postDataJSON();
- expect(body.model).toBe('openrouter/free');
+ expect(body.model).toBe('mock:free');
  const analysis=body.messages[0].content.startsWith('Identify');
  const result=analysis?{summary:'Java SQL',editable_ids:[3,4]}:mode==='zero'?{changes:[],missing_skills:[]}:mode==='locked'?{changes:[{id:0,text:'Wrong'}]}:{changes:[{id:3,text:'Skills: Java, SQL, query optimization'}],missing_skills:['Cloud']};
  await route.fulfill({json:{model:'mock:free',usage:{total_tokens:10,cost:0},choices:[{message:{content:JSON.stringify(result)}}]}});
