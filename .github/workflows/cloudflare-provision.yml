@@ -1,0 +1,32 @@
+name: Provision ResumeOnTrack Pages
+on:
+  push:
+    branches: [privacy-license-migration]
+    paths: ['.github/workflows/cloudflare-provision.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  provision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: d139723e7fbd03c5d41f13a36735f799
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create separate Pages project
+        run: |
+          set -euo pipefail
+          curl --silent --show-error --fail-with-body -X POST \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data '{"name":"resumeontrack","production_branch":"main"}' \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects" \
+            | jq -e 'if .success then {name: .result.name, subdomain: .result.subdomain} else error("Project creation failed") end'
+      - name: Deploy only public app assets
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/site"
+          cp index.html app.js manifest.json sw.js "$RUNNER_TEMP/site/"
+          npx --yes wrangler@4 pages deploy "$RUNNER_TEMP/site" --project-name=resumeontrack --branch=main
