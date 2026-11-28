@@ -1,5 +1,8 @@
 name: ResumeOnTrack QA
 on: [push, pull_request, workflow_dispatch]
+concurrency:
+  group: qa-${{ github.ref }}
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -45,6 +48,93 @@ jobs:
         if: always()
         with:
           name: qa-report-${{ matrix.profile }}
+          path: |
+            playwright-report/
+            test-results/
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: d139723e7fbd03c5d41f13a36735f799
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Deploy existing Pages project
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/site"
+          cp index.html app.js manifest.json sw.js "$RUNNER_TEMP/site/"
+          npx --yes wrangler@4 pages deploy "$RUNNER_TEMP/site" --project-name=resumeontrack --branch=main
+  live:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save @playwright/test@1.51.1 jszip@3.10.1
+      - run: npx playwright install --with-deps chromium
+      - name: Configure live tests
+        run: |
+          cat > playwright.live.config.mjs <<'EOF'
+          import {defineConfig} from '@playwright/test';
+          export default defineConfig({testDir:'./tests',testMatch:['resume.spec.mjs','extended.spec.mjs','live-cloudflare.spec.mjs'],timeout:90000,workers:2,use:{baseURL:'https://resumeontrack.pages.dev',browserName:'chromium',trace:'retain-on-failure'}});
+          EOF
+          cat > tests/live-cloudflare.spec.mjs <<'EOF'
+          import {test,expect} from '@playwright/test';
+          import {createHash} from 'node:crypto';
+          import {readFileSync} from 'node:fs';
+          test('production assets match deployed commit',async({request})=>{
+            for(const file of ['index.html','app.js','manifest.json','sw.js']){
+              await expect.poll(async()=>{const r=await request.get('/'+file+'?qa='+process.env.GITHUB_SHA,{headers:{'Cache-Control':'no-cache'}});return r.ok()&& (await r.body()).equals(readFileSync(file));},{timeout:60000}).toBe(true);
+            }
+          });
+          test('live HTTPS assets and copyright',async({page,request})=>{
+            for(const path of ['/','/index.html','/app.js','/manifest.json','/sw.js']){
+              const r=await request.get(path);expect(r.ok(),path).toBeTruthy();
+            }
+            await page.goto('/');
+            await expect(page.locator('#connect')).toBeVisible();
+            expect(await page.evaluate(()=>isSecureContext)).toBe(true);
+            expect(await page.locator('body').textContent()).toContain('bansaln632');
+          });
+          test('OAuth PKCE redirect and mocked callback on live origin',async({page})=>{
+            let auth;
+            await page.route('https://openrouter.ai/auth**',async r=>{auth=new URL(r.request().url());await r.fulfill({body:'OAuth intercepted'});});
+            await page.route('https://openrouter.ai/api/v1/**',async r=>{
+              if(r.request().url().endsWith('/auth/keys')){
+                const b=r.request().postDataJSON();
+                expect(b.code).toBe('qa-code');
+                expect(createHash('sha256').update(b.code_verifier).digest('base64url')).toBe(auth.searchParams.get('code_challenge'));
+                return r.fulfill({json:{key:'mock',user_id:'live-qa'}});
+              }
+              return r.fulfill({json:{data:{usage:0,limit:null}}});
+            });
+            await page.goto('/');
+            await page.locator('#connect').click();
+            await expect.poll(()=>!!auth).toBe(true);
+            expect(auth.searchParams.get('code_challenge_method')).toBe('S256');
+            const callback=new URL(auth.searchParams.get('callback_url'));
+            expect(callback.origin).toBe('https://resumeontrack.pages.dev');
+            expect(callback.searchParams.get('state')).toBeTruthy();
+            callback.searchParams.set('code','qa-code');
+            await page.goto(callback.href);
+            await expect(page.locator('#workspace')).toBeVisible();
+            expect(new URL(page.url()).search).toBe('');
+          });
+          EOF
+          npx playwright test --config=playwright.live.config.mjs --reporter=list,html
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-playwright-report
           path: |
             playwright-report/
             test-results/
