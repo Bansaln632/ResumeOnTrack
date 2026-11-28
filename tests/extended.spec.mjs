@@ -1,0 +1,41 @@
+import {test,expect} from '@playwright/test';
+import JSZip from 'jszip';
+const resume='Alex Example\nalex@example.com\nEngineer\nSkills: Java, SQL\nExperience: Optimized SQL queries.';
+async function setup(page){
+ const state={calls:[],mode:'normal'};
+ await page.addInitScript(()=>{if(!sessionStorage.getItem('qa-init')){sessionStorage.setItem('qa-init','1');sessionStorage.setItem('rot-account','qa');sessionStorage.setItem('rot-or-key','mock')}});
+ await page.route('https://openrouter.ai/api/v1/**',async r=>{
+ if(r.request().url().endsWith('/key'))return r.fulfill({json:{data:{usage:0,limit:null}}});
+ const b=r.request().postDataJSON();state.calls.push(b);
+ if(state.mode==='network')return r.abort();
+ if(state.mode==='expired')return r.fulfill({status:401,json:{}});
+ if(state.mode==='server')return r.fulfill({status:503,json:{}});
+ const analysis=b.messages[0].content.startsWith('Identify');
+ const data=JSON.parse(b.messages[1].content);
+ const result=analysis?{summary:'QA analysis',editable_ids:[3,4]}:{changes:[{id:3,text:'Skills: Java, SQL'+(data.feedback?', query optimization':'')}],missing_skills:['Unverified technology']};
+ return r.fulfill({json:{model:'mock:free',usage:{total_tokens:10,cost:0},choices:[{message:{content:JSON.stringify(result)}}]}});
+ });
+ await page.goto('/');await expect(page.locator('#workspace')).toBeVisible();return state;
+}
+async function save(page){await page.locator('#master').fill(resume);await page.locator('#save').click();await expect(page.locator('#analysisResult')).toHaveText('QA analysis');await expect(page.locator('#save')).toBeEnabled();}
+async function target(page){await page.evaluate(()=>window.rotNavigate('target'));}
+async function generate(page,jd){await target(page);await page.locator('#jd').fill(jd);await page.locator('#prompt').click();await expect(page.locator('#approve')).toBeEnabled();}
+test('DOCX import including table',async({page})=>{
+ await setup(page);const z=new JSZip();z.file('word/document.xml','<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+resume.split('\n').slice(0,3).map(t=>'<w:p><w:r><w:t>'+t+'</w:t></w:r></w:p>').join('')+'<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Skills: Java, SQL</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:t>Experience: Optimized SQL queries.</w:t></w:r></w:p></w:body></w:document>');
+ await page.locator('#file').setInputFiles({name:'fixture.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:await z.generateAsync({type:'nodebuffer'})});await expect(page.locator('#master')).toHaveValue(resume);await expect(page.locator('#analysisResult')).toHaveText('QA analysis');
+});
+test('PDF import from actual Chromium PDF',async({page,context})=>{
+ await setup(page);const fixture=await context.newPage();await fixture.setContent('<pre>'+resume+'</pre>');const pdf=await fixture.pdf();await fixture.close();await page.locator('#file').setInputFiles({name:'fixture.pdf',mimeType:'application/pdf',buffer:pdf});await expect(page.locator('#master')).toHaveValue(/Optimized SQL queries/,{timeout:30000});await expect(page.locator('#analysisResult')).toHaveText('QA analysis',{timeout:30000});
+});
+test('PDF export produces PDF bytes',async({page})=>{
+ await setup(page);await save(page);await generate(page,'Java engineer');await page.locator('#approve').click();await expect(page.locator('#preview')).toContainText('Alex Example');const pdf=await page.pdf({format:'A4'});expect(pdf.subarray(0,5).toString()).toBe('%PDF-');expect(pdf.length).toBeGreaterThan(1000);await test.info().attach('export.pdf',{body:pdf,contentType:'application/pdf'});
+});
+test('feedback and three JDs reuse master analysis',async({page})=>{
+ const s=await setup(page);await save(page);for(const jd of ['Java engineer','SQL developer','Backend engineer']){await generate(page,jd);await page.locator('#approve').click();}
+ await target(page);await page.locator('#feedback').fill('Highlight query optimization');await generate(page,'Backend engineer');await page.locator('#approve').click();await expect(page.locator('#preview')).toContainText('query optimization');expect(s.calls.length).toBe(5);expect(JSON.parse(s.calls.at(-1).messages[1].content).feedback).toBe('Highlight query optimization');await expect(page.locator('#usedRequests')).toHaveText('5');
+});
+test('disconnect, reconnect, replace and erase',async({page})=>{
+ await setup(page);await save(page);page.on('dialog',d=>d.accept());await page.locator('#disconnect').click();await expect(page.locator('#connect')).toBeVisible();await page.evaluate(()=>{sessionStorage.setItem('rot-account','qa');sessionStorage.setItem('rot-or-key','mock')});await page.reload();await expect(page.locator('#master')).toHaveValue(resume);await page.evaluate(()=>window.rotNavigate('profile'));await page.locator('#master').fill(resume.replace('Alex Example','Taylor Example'));await page.locator('#save').click();await expect(page.locator('#analysisResult')).toHaveText('QA analysis');await expect(page.locator('#save')).toBeEnabled();await page.reload();await expect(page.locator('#master')).toHaveValue(/Taylor Example/);await page.evaluate(()=>window.rotNavigate('profile'));await page.locator('#erase').click();await expect(page.locator('#master')).toHaveValue('');
+});
+for(const mode of ['expired','server','network'])test('API '+mode,async({page})=>{const s=await setup(page);await save(page);s.mode=mode;await target(page);await page.locator('#jd').fill('Java engineer');await page.locator('#prompt').click();await expect(page.locator('#status')).toContainText(mode==='expired'?'Connection expired':mode==='server'?'503':/fetch/i);await expect(page.locator('#approve')).toBeDisabled();await expect(page.locator('#prompt')).toBeEnabled();});
+for(const width of [360,393,412])test('mobile '+width,async({page})=>{await page.setViewportSize({width,height:800});await setup(page);await save(page);for(const section of ['profile','target','usage']){await page.evaluate(s=>window.rotNavigate(s),section);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}});
