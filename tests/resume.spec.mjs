@@ -1,4 +1,4 @@
-import {fixedModels,mockModels,mockEndpoints} from './openrouter-fixture.mjs';
+import {fixedModels,mockModels} from './openrouter-fixture.mjs';
 import {mockDialogs} from './dialogs.mjs';
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -11,7 +11,6 @@ test('resume lifecycle, exports, errors and isolation', async ({page})=>{
  await page.route('https://openrouter.ai/api/v1/**',async route=>{
  const url=route.request().url();
  if(route.request().url().endsWith('/models'))return route.fulfill({json:{data:mockModels}});
- if(route.request().url().endsWith('/endpoints/zdr'))return route.fulfill({json:{data:mockEndpoints}});
  if(url.endsWith('/key'))return route.fulfill({json:{data:{usage:0,limit:null}}});
  calls++;
  if(mode==='rate')return route.fulfill({status:429,json:{}});

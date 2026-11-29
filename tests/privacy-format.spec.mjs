@@ -1,4 +1,4 @@
-import {mockModels,mockEndpoints} from './openrouter-fixture.mjs';
+import {mockModels} from './openrouter-fixture.mjs';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import JSZip from 'jszip';
@@ -67,7 +67,6 @@ test('remote review masks header identity and contact data while keeping company
  await mockDialogs(page);
  const requests=[];
  await page.route('https://openrouter.ai/api/v1/models',route=>route.fulfill({json:{data:mockModels}}));
- await page.route('https://openrouter.ai/api/v1/endpoints/zdr',route=>route.fulfill({json:{data:mockEndpoints}}));
  await page.route('https://openrouter.ai/api/v1/chat/completions',async route=>{
   const body=route.request().postDataJSON();
   const analysis=body.messages[0].content.startsWith('Identify');
@@ -198,11 +197,10 @@ test('resume upload shows readable privacy review and editable mobile sections',
  expect(remoteCalls).toBe(0);
 });
 
-test('retention is opt-in for one request and does not bypass free or collection restrictions',async({page})=>{
+test('one Send action calls a fixed free model with data collection denied',async({page})=>{
  await mockDialogs(page,{autoReview:false});
  const completions=[];
  await page.route('https://openrouter.ai/api/v1/models',route=>route.fulfill({json:{data:mockModels}}));
- await page.route('https://openrouter.ai/api/v1/endpoints/zdr',route=>route.fulfill({json:{data:[]}}));
  await page.route('https://openrouter.ai/api/v1/chat/completions',route=>{
   completions.push(route.request().postDataJSON());
   return route.fulfill({json:{choices:[{message:{content:JSON.stringify({changes:[{id:3,text:'Skills: SQL, Java'}]})}}]}});
@@ -216,21 +214,10 @@ test('retention is opt-in for one request and does not bypass free or collection
  await page.evaluate(()=>window.rotNavigate('target'));
  await page.locator('#jd').fill('SQL engineer');
  await page.locator('#prompt').click();
- const retention=review.getByRole('checkbox',{name:/Allow a free provider/});
- await expect(retention).not.toBeChecked();
- await review.getByRole('button',{name:'Send to OpenRouter'}).click();
- await expect(page.locator('#generationError')).toContainText('zero-data-retention endpoint');
- expect(completions).toHaveLength(0);
- await page.locator('#prompt').click();
- await retention.check();
+ await expect(review.getByRole('checkbox')).toHaveCount(0);
  await review.getByRole('button',{name:'Send to OpenRouter'}).click();
  await expect(page.locator('#approve')).toBeEnabled();
  expect(completions).toHaveLength(1);
  expect(completions[0].model).toBe('google/gemma-4-31b-it:free');
- expect(completions[0].provider).toEqual({data_collection:'deny'});
- await page.evaluate(()=>window.rotNavigate('target'));
- await page.locator('#prompt').click();
- await expect(retention).not.toBeChecked();
- await review.getByRole('button',{name:'Cancel',exact:true}).click();
- expect(completions).toHaveLength(1);
+ expect(completions[0].provider).toEqual({data_collection:'deny',require_parameters:true});
 });

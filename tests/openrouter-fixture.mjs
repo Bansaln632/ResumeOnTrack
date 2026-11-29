@@ -6,8 +6,6 @@ export const fixedModels=[
 const pricing={prompt:'0',completion:'0'};
 const context_length=131072;
 export const mockModels=[...fixedModels,'unconfigured/model:free'].reverse().map(id=>({
- id,pricing,context_length,architecture:{output_modalities:['text']}
-}));
-export const mockEndpoints=mockModels.map(({id})=>({
- model_id:id,pricing,context_length,supported_parameters:id===fixedModels[1]?[]:['response_format']
+ id,pricing,context_length,architecture:{output_modalities:['text']},
+ supported_parameters:id===fixedModels[1]?[]:['response_format']
 }));

@@ -1,4 +1,4 @@
-import {fixedModels,mockModels,mockEndpoints} from './openrouter-fixture.mjs';
+import {fixedModels,mockModels} from './openrouter-fixture.mjs';
 import {originalPdf} from './pdf-fixture.mjs';
 import {mockDialogs} from './dialogs.mjs';
 import {test,expect} from '@playwright/test';
@@ -10,10 +10,9 @@ async function setup(page){
  await page.addInitScript(()=>{if(!sessionStorage.getItem('qa-init')){sessionStorage.setItem('qa-init','1');sessionStorage.setItem('rot-account','qa');sessionStorage.setItem('rot-or-key','mock')}});
  await page.route('https://openrouter.ai/api/v1/**',async r=>{
  if(r.request().url().endsWith('/models'))return r.fulfill({json:{data:mockModels}});
- if(r.request().url().endsWith('/endpoints/zdr'))return r.fulfill({json:{data:mockEndpoints}});
  if(r.request().url().endsWith('/key'))return r.fulfill({json:{data:{usage:0,limit:null}}});
  const b=r.request().postDataJSON();state.calls.push(b);
- expect(b.provider).toMatchObject({zdr:true,data_collection:'deny'});
+ expect(b.provider).toMatchObject({data_collection:'deny'});
  if(state.mode==='empty'||(state.mode==='retry'&&b.model===fixedModels[0]))return r.fulfill({json:{choices:[{message:{content:''}}]}});
  if(state.mode==='network')return r.abort();
  if(state.mode==='expired')return r.fulfill({status:401,json:{}});
@@ -118,12 +117,12 @@ test('supported original PDF edits preserve the source page and its annotation',
  expect(result.text).toContain('Experience: Optimized SQL queries.');
 });
 
-test('skips completion requests when fixed free models lack private endpoints',async({page})=>{
+test('skips completion requests when none of the fixed models is free',async({page})=>{
  const state=await setup(page);
  await save(page);
- await page.route('https://openrouter.ai/api/v1/endpoints/zdr',r=>r.fulfill({json:{data:mockEndpoints.filter(endpoint=>!fixedModels.includes(endpoint.model_id))}}));
+ await page.route('https://openrouter.ai/api/v1/models',r=>r.fulfill({json:{data:mockModels.map(model=>fixedModels.includes(model.id)?{...model,pricing:{prompt:'1',completion:'1'}}:model)}}));
  await target(page);await page.locator('#jd').fill('SQL engineer');await page.locator('#prompt').click();
- await expect(page.locator('#generationError')).toContainText('zero-data-retention endpoint');
+ await expect(page.locator('#generationError')).toContainText('No configured free OpenRouter model');
  await expect(page.locator('#approve')).toBeDisabled();
  expect(state.calls).toHaveLength(1);
 });
