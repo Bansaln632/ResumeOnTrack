@@ -1,7 +1,10 @@
+import {originalPdf} from './pdf-fixture.mjs';
+import {mockDialogs} from './dialogs.mjs';
 import {test,expect} from '@playwright/test';
 import JSZip from 'jszip';
 const resume='Alex Example\nalex@example.com\nEngineer\nSkills: Java, SQL\nExperience: Optimized SQL queries.';
 async function setup(page){
+ mockDialogs(page);
  const state={calls:[],mode:'normal'};
  await page.addInitScript(()=>{if(!sessionStorage.getItem('qa-init')){sessionStorage.setItem('qa-init','1');sessionStorage.setItem('rot-account','qa');sessionStorage.setItem('rot-or-key','mock')}});
  await page.route('https://openrouter.ai/api/v1/**',async r=>{
@@ -26,18 +29,21 @@ test('DOCX import including table',async({page})=>{
  await setup(page);const z=new JSZip();z.file('word/document.xml','<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+resume.split('\n').slice(0,3).map(t=>'<w:p><w:r><w:t>'+t+'</w:t></w:r></w:p>').join('')+'<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Skills: Java, SQL</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:t>Experience: Optimized SQL queries.</w:t></w:r></w:p></w:body></w:document>');
  await page.locator('#file').setInputFiles({name:'fixture.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:await z.generateAsync({type:'nodebuffer'})});await expect(page.locator('#master')).toHaveValue(resume);await expect(page.locator('#analysisResult')).toHaveText('QA analysis');
 });
-test('PDF import from actual Chromium PDF',async({page,context})=>{
- await setup(page);const fixture=await context.newPage();await fixture.setContent('<pre>'+resume+'</pre>');const pdf=await fixture.pdf();await fixture.close();await page.locator('#file').setInputFiles({name:'fixture.pdf',mimeType:'application/pdf',buffer:pdf});await expect(page.locator('#master')).toHaveValue(/Optimized SQL queries/,{timeout:30000});await expect(page.locator('#analysisResult')).toHaveText('QA analysis',{timeout:30000});
+test('PDF import from a document with a selectable text layer',async({page})=>{
+ await setup(page);
+ await page.locator('#file').setInputFiles({name:'fixture.pdf',mimeType:'application/pdf',buffer:originalPdf});
+ await expect(page.locator('#master')).toHaveValue(resume,{timeout:30000});
+ await expect(page.locator('#analysisResult')).toHaveText('QA analysis',{timeout:30000});
 });
 test('PDF export produces PDF bytes',async({page})=>{
- await setup(page);await save(page);await generate(page,'Java engineer');await page.locator('#approve').click();await expect(page.locator('#preview')).toContainText('Alex Example');const pending=page.waitForEvent('download');await page.locator('#pdf').click();const file=await pending;const pdf=await (await import('node:fs/promises')).readFile(await file.path());expect(pdf.includes(Buffer.from('resumeontrack.pages.dev'))).toBe(false);expect(pdf.includes(Buffer.from('/CreationDate'))).toBe(false);expect(pdf.subarray(0,5).toString()).toBe('%PDF-');expect(pdf.length).toBeGreaterThan(1000);await test.info().attach('export.pdf',{body:pdf,contentType:'application/pdf'});
+ await setup(page);await save(page);await generate(page,'Java engineer');await page.locator('#approve').click();await expect(page.locator('#preview')).toContainText('Alex Example');const pending=page.waitForEvent('download');await page.locator('#pdf').click();const file=await pending;const pdf=await (await import('node:fs/promises')).readFile(await file.path());expect(pdf.includes(Buffer.from('resumeontrack.pages.dev'))).toBe(false);expect(pdf.includes(Buffer.from('/CreationDate'))).toBe(false);expect(pdf.subarray(0,5).toString()).toBe('%PDF-');expect(pdf.toString('latin1').trimEnd().endsWith('%%EOF')).toBe(true);await test.info().attach('export.pdf',{body:pdf,contentType:'application/pdf'});
 });
 test('feedback and three JDs reuse master analysis',async({page})=>{
  const s=await setup(page);await save(page);for(const jd of ['Java engineer','SQL developer','Backend engineer']){await generate(page,jd);await page.locator('#approve').click();}
  await target(page);await page.locator('#feedback').fill('Highlight query optimization');await generate(page,'Backend engineer');await page.locator('#approve').click();await expect(page.locator('#preview')).toContainText('query optimization');expect(s.calls.length).toBe(5);expect(JSON.parse(s.calls.at(-1).messages[1].content).feedback).toBe('Highlight query optimization');await expect(page.locator('#usedRequests')).toHaveText('5');
 });
 test('disconnect, reconnect, replace and erase',async({page})=>{
- await setup(page);await save(page);page.on('dialog',d=>d.accept());await page.locator('#menuToggle').click();await page.locator('#drawer [data-page="login"]').click();await page.locator('#disconnect').click();await expect(page.locator('#connect')).toBeVisible();await page.evaluate(()=>{sessionStorage.setItem('rot-account','qa');sessionStorage.setItem('rot-or-key','mock')});await page.reload();await expect(page.locator('#master')).toHaveValue(resume);await page.evaluate(()=>window.rotNavigate('profile'));await page.locator('#master').fill(resume.replace('Alex Example','Taylor Example'));await page.locator('#save').click();await expect(page.locator('#analysisResult')).toHaveText('QA analysis');await expect(page.locator('#save')).toBeEnabled();await page.reload();await expect(page.locator('#master')).toHaveValue(/Taylor Example/);await page.evaluate(()=>window.rotNavigate('profile'));await page.locator('#erase').click();await expect(page.locator('#master')).toHaveValue('');await page.reload();await expect(page.locator('#workspace')).toBeVisible();await expect(page.locator('#master')).toHaveValue('');
+ await setup(page);await save(page);await page.locator('#menuToggle').click();await page.locator('#drawer [data-page="login"]').click();await page.locator('#disconnect').click();await expect(page.locator('#connect')).toBeVisible();await page.evaluate(()=>{sessionStorage.setItem('rot-account','qa');sessionStorage.setItem('rot-or-key','mock')});await page.reload();await expect(page.locator('#master')).toHaveValue(resume);await page.evaluate(()=>window.rotNavigate('profile'));await page.locator('#master').fill(resume.replace('Alex Example','Taylor Example'));await page.locator('#save').click();await expect(page.locator('#analysisResult')).toHaveText('QA analysis');await expect(page.locator('#save')).toBeEnabled();await page.reload();await expect(page.locator('#master')).toHaveValue(/Taylor Example/);await page.evaluate(()=>window.rotNavigate('profile'));await page.locator('#erase').click();await expect(page.locator('#master')).toHaveValue('');await page.reload();await expect(page.locator('#workspace')).toBeVisible();await expect(page.locator('#master')).toHaveValue('');
 });
 for(const mode of ['expired','server','network'])test('API '+mode+' uses local fallback',async({page})=>{const s=await setup(page);await save(page);s.mode=mode;await target(page);await page.locator('#jd').fill('SQL engineer');await page.locator('#prompt').click();await expect(page.locator('#status')).toContainText('Local fallback used');await expect(page.locator('#status')).toContainText(mode==='expired'?'Connection expired':mode==='server'?'503':/fetch|load failed|networkerror/i);await expect(page.locator('#approve')).toBeEnabled();await page.locator('#approve').click();await expect(page.locator('#preview')).toHaveText(resume.replace('Skills: Java, SQL','Skills: SQL, Java'));await expect(page.locator('#prompt')).toBeEnabled();});
 for(const width of [360,393,412])test('mobile '+width,async({page})=>{await page.setViewportSize({width,height:800});await setup(page);await save(page);for(const section of ['profile','target','usage']){await page.evaluate(s=>window.rotNavigate(s),section);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}});
@@ -46,3 +52,40 @@ test('section selection and full JD file import',async({page})=>{const s=await s
 
 test('three failed models then local fallback',async({page})=>{const s=await setup(page);await save(page);s.mode='empty';await generate(page,'SQL engineer');await expect(page.locator('#status')).toContainText('Local fallback used');expect(s.calls.slice(1).map(b=>b.model)).toEqual(['mock:free','second:free','third:free']);await page.locator('#approve').click();await expect(page.locator('#preview')).toHaveText(resume.replace('Skills: Java, SQL','Skills: SQL, Java'));});
 test('second model succeeds without local fallback',async({page})=>{const s=await setup(page);await save(page);s.mode='retry';await generate(page,'Java engineer');expect(s.calls.slice(1).map(b=>b.model)).toEqual(['mock:free','second:free']);await expect(page.locator('#status')).not.toContainText('Local fallback used');});
+
+test('PDF original download round-trips the uploaded bytes',async({page})=>{
+ await setup(page);
+ await page.locator('#file').setInputFiles({name:'original.pdf',mimeType:'application/pdf',buffer:originalPdf});
+ await expect(page.locator('#analysisResult')).toHaveText('QA analysis',{timeout:30000});
+ await generate(page,'Java engineer');
+ await page.locator('#approve').click();
+ const pending=page.waitForEvent('download');
+ await page.locator('#original').click();
+ expect(await (await import('node:fs/promises')).readFile(await (await pending).path())).toEqual(originalPdf);
+});
+
+test('supported original PDF edits preserve the source page and its annotation',async({page})=>{
+ test.setTimeout(160000);
+ await setup(page);
+ await page.locator('#file').setInputFiles({name:'courier.pdf',mimeType:'application/pdf',buffer:originalPdf});
+ await expect(page.locator('#analysisResult')).toHaveText('QA analysis',{timeout:30000});
+ await generate(page,'Java engineer');
+ await page.locator('#approve').click();
+ await page.locator('#finalEditor').fill(resume.replace('Java','Rust'));
+ const pending=page.waitForEvent('download',{timeout:130000});
+ const failure=page.locator('#status').filter({hasText:/unavailable|unsupported|failed|error|timed out|changes text width|not uniquely mapped/i}).waitFor({timeout:130000}).then(async()=>{throw Error(await page.locator('#status').textContent())});
+ await page.locator('#original').click();
+ const file=await Promise.race([pending,failure]);
+ const pdf=await (await import('node:fs/promises')).readFile(await file.path());
+ const result=await page.evaluate(async bytes=>{
+  const pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
+  const document=await pdfjs.getDocument({data:new Uint8Array(bytes)}).promise;
+  const first=await document.getPage(1);
+  return {pages:document.numPages,view:first.view,
+   text:(await first.getTextContent()).items.map(item=>item.str).join(' '),
+   link:(await first.getAnnotations())[0]?.url};
+ },Array.from(pdf));
+ expect(result).toMatchObject({pages:1,view:[0,0,460,580],link:'https://example.test/'});
+ expect(result.text).toContain('Skills: Rust, SQL');
+ expect(result.text).toContain('Experience: Optimized SQL queries.');
+});
