@@ -68,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/site"
-          cp index.html app.js manifest.json sw.js "$RUNNER_TEMP/site/"
+          cp index.html app.js manifest.json sw.js icon-192.png icon-512.png "$RUNNER_TEMP/site/"
           npx --yes wrangler@4 pages deploy "$RUNNER_TEMP/site" --project-name=resumeontrack --branch=main
   live:
     needs: deploy
@@ -85,14 +85,14 @@ jobs:
         run: |
           cat > playwright.live.config.mjs <<'EOF'
           import {defineConfig} from '@playwright/test';
-          export default defineConfig({testDir:'./tests',testMatch:['resume.spec.mjs','extended.spec.mjs','live-cloudflare.spec.mjs'],timeout:90000,workers:2,use:{baseURL:'https://resumeontrack.pages.dev',browserName:'chromium',trace:'retain-on-failure'}});
+          export default defineConfig({testDir:'./tests',testMatch:['resume.spec.mjs','extended.spec.mjs','live-cloudflare.spec.mjs','pwa.spec.mjs'],timeout:90000,workers:2,use:{baseURL:'https://resumeontrack.pages.dev',browserName:'chromium',trace:'retain-on-failure'}});
           EOF
           cat > tests/live-cloudflare.spec.mjs <<'EOF'
           import {test,expect} from '@playwright/test';
           import {createHash} from 'node:crypto';
           import {readFileSync} from 'node:fs';
           test('production assets match deployed commit',async({request})=>{
-            for(const file of ['index.html','app.js','manifest.json','sw.js']){
+            for(const file of ['index.html','app.js','manifest.json','sw.js','icon-192.png','icon-512.png']){
               await expect.poll(async()=>{const r=await request.get('/'+file+'?qa='+process.env.GITHUB_SHA,{headers:{'Cache-Control':'no-cache'}});return r.ok()&& (await r.body()).equals(readFileSync(file));},{timeout:60000}).toBe(true);
             }
           });

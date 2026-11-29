@@ -1,1 +1,24 @@
-{"name":"ResumeOnTrack","short_name":"ResumeTrack","start_url":"./","display":"standalone","background_color":"#eef2f7","theme_color":"#234cac"}
+{
+  "id": "./",
+  "name": "ResumeOnTrack",
+  "short_name": "ResumeOnTrack",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eef2f7",
+  "theme_color": "#234cac",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
