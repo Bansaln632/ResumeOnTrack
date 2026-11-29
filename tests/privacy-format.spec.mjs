@@ -197,7 +197,7 @@ test('resume upload shows readable privacy review and editable mobile sections',
  expect(remoteCalls).toBe(0);
 });
 
-test('one Send action calls a fixed free model with data collection denied',async({page})=>{
+test('Continue calls a fixed free model with data collection denied',async({page})=>{
  await mockDialogs(page,{autoReview:false});
  const completions=[];
  await page.route('https://openrouter.ai/api/v1/models',route=>route.fulfill({json:{data:mockModels}}));
@@ -215,7 +215,7 @@ test('one Send action calls a fixed free model with data collection denied',asyn
  await page.locator('#jd').fill('SQL engineer');
  await page.locator('#prompt').click();
  await expect(review.getByRole('checkbox')).toHaveCount(0);
- await review.getByRole('button',{name:'Send to OpenRouter'}).click();
+ await review.getByRole('button',{name:'Continue',exact:true}).click();
  await expect(page.locator('#approve')).toBeEnabled();
  expect(completions).toHaveLength(1);
  expect(completions[0].model).toBe('google/gemma-4-31b-it:free');
