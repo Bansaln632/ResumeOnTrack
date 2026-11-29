@@ -197,3 +197,40 @@ test('resume upload shows readable privacy review and editable mobile sections',
  await expect(page.locator('#output')).toBeHidden();
  expect(remoteCalls).toBe(0);
 });
+
+test('retention is opt-in for one request and does not bypass free or collection restrictions',async({page})=>{
+ await mockDialogs(page,{autoReview:false});
+ const completions=[];
+ await page.route('https://openrouter.ai/api/v1/models',route=>route.fulfill({json:{data:mockModels}}));
+ await page.route('https://openrouter.ai/api/v1/endpoints/zdr',route=>route.fulfill({json:{data:[]}}));
+ await page.route('https://openrouter.ai/api/v1/chat/completions',route=>{
+  completions.push(route.request().postDataJSON());
+  return route.fulfill({json:{choices:[{message:{content:JSON.stringify({changes:[{id:3,text:'Skills: SQL, Java'}]})}}]}});
+ });
+ await connect(page);
+ await page.locator('#master').fill(resume);
+ await page.locator('#save').click();
+ const review=page.getByRole('dialog',{name:'Review what goes to OpenRouter'});
+ await review.getByRole('button',{name:'Keep it local'}).click();
+ await expect(page.locator('#analysisResult')).toContainText('Sections detected on this device');
+ await page.evaluate(()=>window.rotNavigate('target'));
+ await page.locator('#jd').fill('SQL engineer');
+ await page.locator('#prompt').click();
+ const retention=review.getByRole('checkbox',{name:/Allow a free provider/});
+ await expect(retention).not.toBeChecked();
+ await review.getByRole('button',{name:'Send to OpenRouter'}).click();
+ await expect(page.locator('#generationError')).toContainText('zero-data-retention endpoint');
+ expect(completions).toHaveLength(0);
+ await page.locator('#prompt').click();
+ await retention.check();
+ await review.getByRole('button',{name:'Send to OpenRouter'}).click();
+ await expect(page.locator('#approve')).toBeEnabled();
+ expect(completions).toHaveLength(1);
+ expect(completions[0].model).toBe('google/gemma-4-31b-it:free');
+ expect(completions[0].provider).toEqual({data_collection:'deny'});
+ await page.evaluate(()=>window.rotNavigate('target'));
+ await page.locator('#prompt').click();
+ await expect(retention).not.toBeChecked();
+ await review.getByRole('button',{name:'Cancel',exact:true}).click();
+ expect(completions).toHaveLength(1);
+});
