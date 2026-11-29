@@ -84,7 +84,11 @@ let engineUsed='';function localFallback(instruction,data){if(instruction.starts
 function privacyPayload(data){
  const mapping=new Map();let n=0;
  const mask=value=>{for(const [token,original] of mapping)if(original===value)return token;let token='[ROT_PRIVATE_'+(++n)+']';mapping.set(token,value);return token};
- const clean=t=>String(t).replace(/https?:\/\/[^\s]+|www\.[^\s]+|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b[A-Z]{5}\d{4}[A-Z]\b|\b[A-Z]\d{7}\b|(?:\+?\d[\d ().-]{8,}\d)|\b(?:19|20)\d{2}\b/gi,mask).replace(/\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+\b/g,mask);
+ const identity=String(master.find(t=>t.trim())||'').trim();
+ const escaped=identity.replace(/[.*+?^$${}()|[\]\\]/g,'\\$&');
+ const identityPattern=identity?new RegExp(escaped,'gi'):null;
+ const clean=t=>{let value=String(t??'');if(identityPattern)value=value.replace(identityPattern,mask);return value.replace(/https?:\/\/[^\s]+|www\.[^\s]+|\b(?:linkedin\.com|github\.com)\/[^\s]+|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b[A-Z]{5}\d{4}[A-Z]\b|\b[A-Z]\d{7}\b|(?:\+?\d[\d ().-]{8,}\d)/gi,mask)};
+
  const rows=Array.isArray(data)?data:data.resume;
  const safe=rows.map(({id,text})=>({id,text:clean(text)}));
  return {payload:Array.isArray(data)?safe:{resume:safe,jd:clean(data.jd),feedback:clean(data.feedback)},mapping};
@@ -93,7 +97,7 @@ async function ai(instruction,data){
  engineUsed='Local fallback';
  // Do not expose raw resume content; remote processing requires explicit review.
  let {payload,mapping}=privacyPayload(data);
- if(confirm('Use remote AI? Automatic masking can miss identifying details. Choose Cancel for private local analysis.')){
+ if(confirm('Use remote AI? Company names and professional history may be shared. Automatic masking can miss personal identifiers. Choose Cancel for private local analysis.')){
   let reviewed=prompt('Review the exact outgoing JSON. Remove any remaining identifying or confidential information. Cancel to keep processing local.',JSON.stringify(payload));
   if(reviewed!==null){try{
    let approved=JSON.parse(reviewed), rows=Array.isArray(payload)?payload:payload.resume, sent=Array.isArray(approved)?approved:approved.resume;
