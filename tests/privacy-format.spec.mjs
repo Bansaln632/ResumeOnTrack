@@ -1,3 +1,4 @@
+import {mockModels,mockEndpoints} from './openrouter-fixture.mjs';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import JSZip from 'jszip';
@@ -64,9 +65,8 @@ test('local analysis sends no resume data and the vault requires its passphrase'
 test('remote review masks header identity and contact data while keeping company context',async({page})=>{
  await mockDialogs(page);
  const requests=[];
- await page.route('https://openrouter.ai/api/v1/models',route=>route.fulfill({json:{data:[{
-  id:'qa:free',pricing:{prompt:'0',completion:'0'},context_length:24000,architecture:{output_modalities:['text']}
- }]}}));
+ await page.route('https://openrouter.ai/api/v1/models',route=>route.fulfill({json:{data:mockModels}}));
+ await page.route('https://openrouter.ai/api/v1/endpoints/zdr',route=>route.fulfill({json:{data:mockEndpoints}}));
  await page.route('https://openrouter.ai/api/v1/chat/completions',async route=>{
   const body=route.request().postDataJSON();
   const analysis=body.messages[0].content.startsWith('Identify');

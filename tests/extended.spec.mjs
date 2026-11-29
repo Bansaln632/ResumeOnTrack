@@ -1,3 +1,4 @@
+import {fixedModels,mockModels,mockEndpoints} from './openrouter-fixture.mjs';
 import {originalPdf} from './pdf-fixture.mjs';
 import {mockDialogs} from './dialogs.mjs';
 import {test,expect} from '@playwright/test';
@@ -8,17 +9,21 @@ async function setup(page){
  const state={calls:[],mode:'normal'};
  await page.addInitScript(()=>{if(!sessionStorage.getItem('qa-init')){sessionStorage.setItem('qa-init','1');sessionStorage.setItem('rot-account','qa');sessionStorage.setItem('rot-or-key','mock')}});
  await page.route('https://openrouter.ai/api/v1/**',async r=>{
- if(r.request().url().endsWith('/models'))return r.fulfill({json:{data:['mock:free','second:free','third:free','fourth:free'].map(id=>({id,pricing:{prompt:'0',completion:'0'},context_length:131072,architecture:{output_modalities:['text']},supported_parameters:['response_format','temperature']}))}});
+ if(r.request().url().endsWith('/models'))return r.fulfill({json:{data:mockModels}});
+ if(r.request().url().endsWith('/endpoints/zdr'))return r.fulfill({json:{data:mockEndpoints}});
  if(r.request().url().endsWith('/key'))return r.fulfill({json:{data:{usage:0,limit:null}}});
  const b=r.request().postDataJSON();state.calls.push(b);
- if(state.mode==='empty'||(state.mode==='retry'&&b.model==='mock:free'))return r.fulfill({json:{choices:[{message:{content:''}}]}});
+ expect(b.provider).toMatchObject({zdr:true,data_collection:'deny'});
+ if(state.mode==='empty'||(state.mode==='retry'&&b.model===fixedModels[0]))return r.fulfill({json:{choices:[{message:{content:''}}]}});
  if(state.mode==='network')return r.abort();
  if(state.mode==='expired')return r.fulfill({status:401,json:{}});
  if(state.mode==='server')return r.fulfill({status:503,json:{}});
  const analysis=b.messages[0].content.startsWith('Identify');
  const data=JSON.parse(b.messages[1].content);
  const result=analysis?{summary:'QA analysis',editable_ids:[3,4]}:{changes:[{id:3,text:'Skills: Java, SQL'+(data.feedback?', query optimization':'')}],missing_skills:['Unverified technology']};
- return r.fulfill({json:{model:'mock:free',usage:{total_tokens:10,cost:0},choices:[{message:{content:JSON.stringify(result)}}]}});
+ const json=JSON.stringify(result);
+ const content=state.mode==='retry'?[{type:'text',text:'```json\n'},{type:'text',text:json+'\n```'}]:json;
+ return r.fulfill({json:{model:b.model,usage:{total_tokens:10,cost:0},choices:[{message:{content}}]}});
  });
  await page.goto('/');await expect(page.locator('#workspace')).toBeVisible();return state;
 }
@@ -50,8 +55,8 @@ for(const width of [360,393,412])test('mobile '+width,async({page})=>{await page
 
 test('section selection and full JD file import',async({page})=>{const s=await setup(page);await save(page);await expect(page.locator('#lines input')).toHaveCount(2);await page.locator('#lines button').click();await expect(page.locator('#lines input:checked')).toHaveCount(0);await page.locator('#lines button').click();await expect(page.locator('#lines input:checked')).toHaveCount(2);await target(page);let jd='Java backend engineer. '.repeat(1000);await page.locator('#jdfile').setInputFiles({name:'job.txt',mimeType:'text/plain',buffer:Buffer.from(jd)});await expect(page.locator('#jd')).toHaveValue(jd);await page.locator('#prompt').click();await expect(page.locator('#approve')).toBeEnabled();expect(JSON.parse(s.calls.at(-1).messages[1].content).jd).toBe(jd);});
 
-test('three failed models then local fallback',async({page})=>{const s=await setup(page);await save(page);s.mode='empty';await generate(page,'SQL engineer');await expect(page.locator('#status')).toContainText('Local fallback used');expect(s.calls.slice(1).map(b=>b.model)).toEqual(['mock:free','second:free','third:free']);await page.locator('#approve').click();await expect(page.locator('#preview')).toHaveText(resume.replace('Skills: Java, SQL','Skills: SQL, Java'));});
-test('second model succeeds without local fallback',async({page})=>{const s=await setup(page);await save(page);s.mode='retry';await generate(page,'Java engineer');expect(s.calls.slice(1).map(b=>b.model)).toEqual(['mock:free','second:free']);await expect(page.locator('#status')).not.toContainText('Local fallback used');});
+test('three failed models then local fallback',async({page})=>{const s=await setup(page);await save(page);s.mode='empty';await generate(page,'SQL engineer');await expect(page.locator('#status')).toContainText('Local fallback used');expect(s.calls.slice(1).map(b=>b.model)).toEqual(fixedModels);await page.locator('#approve').click();await expect(page.locator('#preview')).toHaveText(resume.replace('Skills: Java, SQL','Skills: SQL, Java'));});
+test('second model succeeds without local fallback',async({page})=>{const s=await setup(page);await save(page);s.mode='retry';await generate(page,'Java engineer');expect(s.calls.slice(1).map(b=>b.model)).toEqual(fixedModels.slice(0,2));await expect(page.locator('#status')).not.toContainText('Local fallback used');});
 
 test('PDF original download round-trips the uploaded bytes',async({page})=>{
  await setup(page);
@@ -88,4 +93,13 @@ test('supported original PDF edits preserve the source page and its annotation',
  expect(result).toMatchObject({pages:1,view:[0,0,460,580],link:'https://example.test/'});
  expect(result.text).toContain('Skills: Rust, SQL');
  expect(result.text).toContain('Experience: Optimized SQL queries.');
+});
+
+test('skips completion requests when fixed free models lack private endpoints',async({page})=>{
+ const state=await setup(page);
+ await save(page);
+ await page.route('https://openrouter.ai/api/v1/endpoints/zdr',r=>r.fulfill({json:{data:mockEndpoints.filter(endpoint=>!fixedModels.includes(endpoint.model_id))}}));
+ await generate(page,'SQL engineer');
+ await expect(page.locator('#status')).toContainText('zero-data-retention endpoint');
+ expect(state.calls).toHaveLength(1);
 });
