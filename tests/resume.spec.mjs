@@ -16,7 +16,8 @@ test('resume lifecycle, exports, errors and isolation', async ({page})=>{
  calls++;
  if(mode==='rate')return route.fulfill({status:429,json:{}});
  const body=route.request().postDataJSON();
- expect(body.model).toBe(fixedModels[0]);
+ if(mode==='locked')expect(fixedModels).toContain(body.model);
+ else expect(body.model).toBe(fixedModels[0]);
  const analysis=body.messages[0].content.startsWith('Identify');
  const result=analysis?{summary:'Java SQL',editable_ids:[3,4]}:mode==='zero'?{changes:[],missing_skills:[]}:mode==='locked'?{changes:[{id:0,text:'Wrong'}]}:{changes:[{id:3,text:'Skills: Java, SQL, query optimization'}],missing_skills:['Cloud']};
  await route.fulfill({json:{model:fixedModels[0],usage:{total_tokens:10,cost:0},choices:[{message:{content:JSON.stringify(result)}}]}});
@@ -43,8 +44,8 @@ test('resume lifecycle, exports, errors and isolation', async ({page})=>{
  await page.evaluate(()=>window.rotNavigate('target'));
  mode='zero'; await page.locator('#prompt').click(); await expect(page.locator('#approve')).toBeEnabled(); await page.locator('#approve').click(); await expect(page.locator('#preview')).toHaveText(resume);
  await page.evaluate(()=>window.rotNavigate('target'));
- mode='locked'; await page.locator('#prompt').click(); await expect(page.locator('#status')).toContainText('Invalid change'); await expect(page.locator('#approve')).toBeEnabled(); await page.locator('#approve').click(); await expect(page.locator('#preview')).toHaveText(resume); await page.evaluate(()=>window.rotNavigate('target'));
- mode='rate'; await page.locator('#prompt').click(); await expect(page.locator('#status')).toContainText('rate limit');
+ mode='locked'; await page.locator('#prompt').click(); await expect(page.locator('#generationError')).toContainText('invalid or incomplete response'); await expect(page.locator('#approve')).toBeDisabled(); await expect(page.locator('#output')).toBeHidden();
+ mode='rate'; await page.locator('#prompt').click(); await expect(page.locator('#generationError')).toContainText('rate limit');
  await page.evaluate(()=>sessionStorage.setItem('rot-account','qa-other')); await page.reload(); await expect(page.locator('#master')).toHaveValue('');
  await page.evaluate(()=>sessionStorage.setItem('rot-account','qa')); await page.reload(); await expect(page.locator('#master')).toHaveValue(resume);
  await page.setViewportSize({width:360,height:800}); expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);

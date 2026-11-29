@@ -22,7 +22,7 @@ async function setup(page){
  const data=JSON.parse(b.messages[1].content);
  const result=analysis?{summary:'QA analysis',editable_ids:[3,4]}:{changes:[{id:3,text:'Skills: Java, SQL'+(data.feedback?', query optimization':'')}],missing_skills:['Unverified technology']};
  const json=JSON.stringify(result);
- const content=state.mode==='retry'?[{type:'text',text:'```json\n'},{type:'text',text:json+'\n```'}]:json;
+ const content=state.mode==='retry'?[{type:'text',text:'```json\n'},{type:'text',text:{value:json+'\n```'}}]:json;
  return r.fulfill({json:{model:b.model,usage:{total_tokens:10,cost:0},choices:[{message:{content}}]}});
  });
  await page.goto('/');await expect(page.locator('#workspace')).toBeVisible();return state;
@@ -50,13 +50,36 @@ test('feedback and three JDs reuse master analysis',async({page})=>{
 test('disconnect, reconnect, replace and erase',async({page})=>{
  await setup(page);await save(page);await page.locator('#menuToggle').click();await page.locator('#drawer [data-page="login"]').click();await page.locator('#disconnect').click();await expect(page.locator('#connect')).toBeVisible();await page.evaluate(()=>{sessionStorage.setItem('rot-account','qa');sessionStorage.setItem('rot-or-key','mock')});await page.reload();await expect(page.locator('#master')).toHaveValue(resume);await page.evaluate(()=>window.rotNavigate('profile'));await page.locator('#master').fill(resume.replace('Alex Example','Taylor Example'));await page.locator('#save').click();await expect(page.locator('#analysisResult')).toHaveText('QA analysis');await expect(page.locator('#save')).toBeEnabled();await page.reload();await expect(page.locator('#master')).toHaveValue(/Taylor Example/);await page.evaluate(()=>window.rotNavigate('profile'));await page.locator('#erase').click();await expect(page.locator('#master')).toHaveValue('');await page.reload();await expect(page.locator('#workspace')).toBeVisible();await expect(page.locator('#master')).toHaveValue('');
 });
-for(const mode of ['expired','server','network'])test('API '+mode+' uses local fallback',async({page})=>{const s=await setup(page);await save(page);s.mode=mode;await target(page);await page.locator('#jd').fill('SQL engineer');await page.locator('#prompt').click();await expect(page.locator('#status')).toContainText('Local fallback used');await expect(page.locator('#status')).toContainText(mode==='expired'?'Connection expired':mode==='server'?'503':'network request failed');await expect(page.locator('#approve')).toBeEnabled();await page.locator('#approve').click();await expect(page.locator('#preview')).toHaveText(resume.replace('Skills: Java, SQL','Skills: SQL, Java'));await expect(page.locator('#prompt')).toBeEnabled();});
+for(const [mode,message] of [['expired','Connection expired'],['server','503'],['network','network request failed']]){
+ test('API '+mode+' leaves the rewrite unavailable',async({page})=>{
+  const state=await setup(page);await save(page);state.mode=mode;
+  await target(page);await page.locator('#jd').fill('SQL engineer');await page.locator('#prompt').click();
+  await expect(page.locator('#generationError')).toContainText(message);
+  await expect(page.locator('#approve')).toBeDisabled();
+  await expect(page.locator('#output')).toBeHidden();
+  await expect(page.locator('#prompt')).toBeEnabled();
+ });
+}
 for(const width of [360,393,412])test('mobile '+width,async({page})=>{await page.setViewportSize({width,height:800});await setup(page);await save(page);for(const section of ['profile','target','usage']){await page.evaluate(s=>window.rotNavigate(s),section);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}});
 
-test('section selection and full JD file import',async({page})=>{const s=await setup(page);await save(page);await expect(page.locator('#lines input')).toHaveCount(2);await page.locator('#lines button').click();await expect(page.locator('#lines input:checked')).toHaveCount(0);await page.locator('#lines button').click();await expect(page.locator('#lines input:checked')).toHaveCount(2);await target(page);let jd='Java backend engineer. '.repeat(1000);await page.locator('#jdfile').setInputFiles({name:'job.txt',mimeType:'text/plain',buffer:Buffer.from(jd)});await expect(page.locator('#jd')).toHaveValue(jd);await page.locator('#prompt').click();await expect(page.locator('#approve')).toBeEnabled();expect(JSON.parse(s.calls.at(-1).messages[1].content).jd).toBe(jd);});
+test('section selection and full JD file import',async({page})=>{const s=await setup(page);await save(page);await expect(page.getByRole('checkbox',{name:/Select all points in/})).toHaveCount(2);await page.locator('#lines button').click();await expect(page.locator('#lines > .section-choice > input:checked')).toHaveCount(0);await page.locator('#lines button').click();await expect(page.locator('#lines > .section-choice > input:checked')).toHaveCount(2);await target(page);let jd='Java backend engineer. '.repeat(1000);await page.locator('#jdfile').setInputFiles({name:'job.txt',mimeType:'text/plain',buffer:Buffer.from(jd)});await expect(page.locator('#jd')).toHaveValue(jd);await page.locator('#prompt').click();await expect(page.locator('#approve')).toBeEnabled();expect(JSON.parse(s.calls.at(-1).messages[1].content).jd).toBe(jd);});
 
-test('three failed models then local fallback',async({page})=>{const s=await setup(page);await save(page);s.mode='empty';await generate(page,'SQL engineer');await expect(page.locator('#status')).toContainText('Local fallback used');expect(s.calls.slice(1).map(b=>b.model)).toEqual(fixedModels);await page.locator('#approve').click();await expect(page.locator('#preview')).toHaveText(resume.replace('Skills: Java, SQL','Skills: SQL, Java'));});
-test('second model succeeds without local fallback',async({page})=>{const s=await setup(page);await save(page);s.mode='retry';await generate(page,'Java engineer');expect(s.calls.slice(1).map(b=>b.model)).toEqual(fixedModels.slice(0,2));await expect(page.locator('#status')).not.toContainText('Local fallback used');});
+test('tries only the three fixed models, then shows a rewrite error',async({page})=>{
+ const state=await setup(page);await save(page);state.mode='empty';
+ await target(page);await page.locator('#jd').fill('SQL engineer');await page.locator('#prompt').click();
+ await expect(page.locator('#generationError')).toContainText('invalid or incomplete response');
+ expect(state.calls.slice(1).map(body=>body.model)).toEqual(fixedModels);
+ await expect(page.locator('#approve')).toBeDisabled();
+ await expect(page.locator('#output')).toBeHidden();
+});
+test('second model accepts its supported request format and returns structured text',async({page})=>{
+ const state=await setup(page);await save(page);state.mode='retry';await generate(page,'Java engineer');
+ const attempts=state.calls.slice(1);
+ expect(attempts.map(body=>body.model)).toEqual(fixedModels.slice(0,2));
+ expect(attempts[0].response_format).toEqual({type:'json_object'});
+ expect(attempts[1].response_format).toBeUndefined();
+ await expect(page.locator('#generationError')).toBeEmpty();
+});
 
 test('PDF original download round-trips the uploaded bytes',async({page})=>{
  await setup(page);
@@ -99,7 +122,8 @@ test('skips completion requests when fixed free models lack private endpoints',a
  const state=await setup(page);
  await save(page);
  await page.route('https://openrouter.ai/api/v1/endpoints/zdr',r=>r.fulfill({json:{data:mockEndpoints.filter(endpoint=>!fixedModels.includes(endpoint.model_id))}}));
- await generate(page,'SQL engineer');
- await expect(page.locator('#status')).toContainText('zero-data-retention endpoint');
+ await target(page);await page.locator('#jd').fill('SQL engineer');await page.locator('#prompt').click();
+ await expect(page.locator('#generationError')).toContainText('zero-data-retention endpoint');
+ await expect(page.locator('#approve')).toBeDisabled();
  expect(state.calls).toHaveLength(1);
 });

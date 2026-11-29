@@ -17,12 +17,13 @@ async function connect(page) {
 async function saveText(page) {
  await page.locator('#master').fill(resume);
  await page.locator('#save').click();
- await expect(page.locator('#analysisResult')).toContainText('Local fallback:');
+ await expect(page.locator('#analysisResult')).toContainText('Sections detected on this device');
 }
-async function approve(page) {
- await page.evaluate(()=>window.rotNavigate('target'));
- await page.locator('#jd').fill('SQL engineer');
- await page.locator('#prompt').click();
+async function approveManualEdit(page) {
+ await page.evaluate(()=>window.rotNavigate('changes'));
+ await page.getByText('Or edit selected resume lines yourself').click();
+ await page.locator('#manual textarea').first().fill('Skills: SQL, Java');
+ await page.locator('#manualApply').click();
  await page.locator('#approve').click();
  await expect(page.locator('#finalEditor')).toBeVisible();
 }
@@ -36,7 +37,7 @@ test('local analysis sends no resume data and the vault requires its passphrase'
  });
  await connect(page);
  await saveText(page);
- await approve(page);
+ await approveManualEdit(page);
  expect(requests).toEqual([]);
  const stored=await page.evaluate(async()=>{
   const db=await new Promise((resolve,reject)=>{
@@ -102,8 +103,8 @@ test('Word export preserves table, styles, link targets and untouched runs after
  fixture.file('word/_rels/document.xml.rels',rels);
  const bytes=await fixture.generateAsync({type:'nodebuffer'});
  await page.locator('#file').setInputFiles({name:'styled.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:bytes});
- await expect(page.locator('#analysisResult')).toContainText('Local fallback:');
- await approve(page);
+ await expect(page.locator('#analysisResult')).toContainText('Sections detected on this device');
+ await approveManualEdit(page);
  const editor=page.locator('#finalEditor');
  await editor.fill('');
  await expect(page.locator('#original')).toBeDisabled();
@@ -135,7 +136,7 @@ test('an open tab cannot overwrite a newer vault record',async({page,context})=>
  await expect(another.locator('#master')).toHaveValue(resume);
  await page.locator('#master').fill(resume.replace('Alex Example','Taylor Example'));
  await page.locator('#save').click();
- await expect(page.locator('#analysisResult')).toContainText('Local fallback:');
+ await expect(page.locator('#analysisResult')).toContainText('Sections detected on this device');
  await another.evaluate(()=>window.rotNavigate('profile'));
  await another.locator('#master').fill(resume.replace('Alex Example','Riley Example'));
  await another.locator('#save').click();
@@ -153,8 +154,9 @@ test('resume upload shows readable privacy review and editable mobile sections',
   'SUMMARY OF EXPERIENCE','Enterprise software delivery for Acme.',
   'TECHNICAL SKILLS','Cloud platforms: AWS','Languages: Java',
   'EDUCATION','University of Example',
-  'PROFESSIONAL EXPERIENCE','Acme Systems','Responsibilities',
-  'Coordinate daily operations and support releases.',
+  'PROFESSIONAL EXPERIENCE','Acme Systems','Software Engineer','2021 – 2023','Responsibilities',
+  'Coordinate daily operations and support releases.','Maintain production documentation.',
+  'Company: Beta Labs','Engineering Manager','2023 – Present','Responsibilities','Lead release planning.',
   'PERSONAL PROJECT','Responsibilities','Maintain project documentation.'
  ].join('\n');
  let remoteCalls=0;
@@ -165,15 +167,33 @@ test('resume upload shows readable privacy review and editable mobile sections',
  await expect(review.locator('textarea').first()).toHaveValue('Enterprise software delivery for Acme.');
  expect(await review.locator('textarea').evaluateAll(fields=>fields.map(field=>field.value).join('\n'))).not.toMatch(/editable_ids|alex@example|github\.com\/alex|Alex Example/);
  await review.getByRole('button',{name:'Keep it local'}).click();
- await expect(page.locator('#analysisResult')).toContainText('Local fallback');
+ await expect(page.locator('#analysisResult')).toContainText('Sections detected on this device');
  await page.locator('#lines').evaluate(el=>el.closest('details').open=true);
  const skills=page.locator('#lines .section-choice').filter({hasText:'TECHNICAL SKILLS'});
- await expect(skills.locator('input')).toBeChecked();
- await expect(skills.locator('small')).toHaveText('2 editable lines · 2 total lines');
- await expect(page.locator('#lines .section-choice').filter({hasText:'Responsibilities'}).locator('input')).toHaveCount(2);
+ await expect(skills.getByRole('checkbox',{name:'Select all points in TECHNICAL SKILLS'})).toBeChecked();
+ await expect(skills.locator('small')).toHaveText('2 of 2 selected · 2 editable lines');
+ const company=page.locator('.section-choice').filter({hasText:'Acme Systems – Responsibilities'});
+ const all=company.getByRole('checkbox',{name:'Select all points in Acme Systems – Responsibilities'});
+ const first=company.getByRole('checkbox',{name:'Coordinate daily operations and support releases.'});
+ await expect(first).toBeHidden();
+ await company.locator('summary').click();
+ await first.uncheck();
+ await expect(all).toHaveJSProperty('indeterminate',true);
+ await expect(company.locator('small')).toContainText('1 of 2 selected');
+ await all.check();
+ await expect(first).toBeChecked();
+ await expect(company.locator('summary')).toBeVisible();
+ await expect(page.getByRole('checkbox',{name:'Select all points in Beta Labs – Responsibilities'})).toBeChecked();
  const education=page.locator('#lines .section-choice').filter({hasText:'EDUCATION'});
  await expect(education.locator('small')).toHaveText('Protected · 1 total line');
  await expect(education.locator('input')).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.evaluate(()=>window.rotNavigate('target'));
+ await page.locator('#jd').fill('SQL engineer');
+ await page.locator('#prompt').click();
+ await review.getByRole('button',{name:'Cancel',exact:true}).click();
+ await expect(page.locator('#prompt')).toBeEnabled();
+ await expect(page.locator('#approve')).toBeDisabled();
+ await expect(page.locator('#output')).toBeHidden();
  expect(remoteCalls).toBe(0);
 });

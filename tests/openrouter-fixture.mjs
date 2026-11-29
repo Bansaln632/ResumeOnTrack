@@ -9,5 +9,5 @@ export const mockModels=[...fixedModels,'unconfigured/model:free'].reverse().map
  id,pricing,context_length,architecture:{output_modalities:['text']}
 }));
 export const mockEndpoints=mockModels.map(({id})=>({
- model_id:id,pricing,context_length,supported_parameters:['response_format']
+ model_id:id,pricing,context_length,supported_parameters:id===fixedModels[1]?[]:['response_format']
 }));

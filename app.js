@@ -1,7 +1,86 @@
-const $=id=>document.getElementById(id);function isHeading(t){let x=t.trim().replace(/[:\s]+$/,'');if(!x||x.length>75||/[@\d]|^[•*-]|[.!?]$/.test(x))return false;let words=x.split(/\s+/);if(words.length>9)return false;return /^(?:(?:professional|career|work|employment|technical|personal|academic|educational|relevant|key|core|selected|additional|major|summary of|overview of)\s+)*(?:summary|profile|objective|experience|history|skills|competencies|expertise|qualifications|education|projects?|certifications|certificates|achievements|awards|internships|training|publications|languages|interests|responsibilities|accomplishments|activities|references|technology stack|tools and technologies)(?:\s+(?:summary|overview|and skills|and awards|and training))?$/i.test(x)||(/^[A-Z][A-Z &/()–-]+$/.test(x)&&words.length>=2)||(/:$/.test(t.trim())&&words.length>=2&&words.every(w=>/^[A-Z]/.test(w)||/^(of|and|in|for|the|&)$/.test(w)))}function layoutLines(text){let rows=text.split('\n'),out=[];for(let i=0;i<rows.length;i++){let t=rows[i].trim();if(!t)continue;let prev=out.at(-1);if(i>2&&prev&&!isHeading(prev)&&!isHeading(t)&&!/^[-•*]/.test(t)&&(/[,;]$/.test(prev)||/^(?:[a-z]|\(|and\b|or\b)/.test(t))&&!/^[A-Z][^:]{0,30}:/.test(t)){out[out.length-1]+=' '+t}else out.push(t)}return out}let reviewReady=false;let master=[],allowed=new Set(),proposals=[],finalText='',original=null;let statusTimer;const status=t=>{clearTimeout(statusTimer);$('status').textContent=t;statusTimer=setTimeout(()=>{$('status').textContent=''},9000)};function invalidate(){reviewReady=false;window.rotProgress?.(master.length?1:0,master.length?'Master saved · prepare your target job':'Upload your master resume to begin');$('output').hidden=true;$('approve').disabled=true;proposals=[];$('review').replaceChildren();}let candidates=new Set();function linkLine(t){return /https?:\/\/|www\.|\b(?:linkedin\.com|github\.com|gitlab\.com|bitbucket\.org)\b|^(?:linkedin|github|portfolio|website|social links|professional links)\s*:/i.test(t)}function privateLine(t){return /[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\+?\d[\d ().-]{8,}\d)|\b(?:date of birth|dob|marital status|nationality|passport|aadhaar|address|gender|phone|mobile|email)\s*:/i.test(t)}function sections(){let rows=[],current={name:'Identity & personal information',ids:[],locked:true},links={name:'Professional links',ids:[],locked:true};rows.push(current);for(let i=0;i<master.length;i++){let t=master[i].trim();if(!t)continue;if(linkLine(t)){links.ids.push(i);continue}if(privateLine(t)){rows[0].ids.push(i);continue}let inline=t.match(/^((?:technical )?skills|experience|responsibilities|summary|education|projects|certifications)\s*:\s*\S/i);if((i>0&&isHeading(t))||inline){let name=inline?inline[1]:t.replace(/:\s*$/,'');let locked=/\b(?:education|academic|qualification|certification|certificate|award|achievement|personal|identity|contact|reference|language|interest|publication|training|link)\b/i.test(name)&&!/\b(?:skills|experience)\b/i.test(name);current={name,ids:[],locked};rows.push(current);if(inline)current.ids.push(i);continue}current.ids.push(i)}if(links.ids.length)rows.splice(1,0,links);return rows}function safeCandidates(){let ids=new Set();for(let g of sections())if(!g.locked)for(let id of g.ids)if(id>2&&!privateLine(master[id])&&!linkLine(master[id])&&!isHeading(master[id]))ids.add(id);return ids}function localEditableIds(){
+const $=id=>document.getElementById(id);function isHeading(t){let x=t.trim().replace(/[:\s]+$/,'');if(!x||x.length>75||/[@\d]|^[•*-]|[.!?]$/.test(x))return false;let words=x.split(/\s+/);if(words.length>9)return false;return /^(?:(?:professional|career|work|employment|technical|personal|academic|educational|relevant|key|core|selected|additional|major|summary of|overview of)\s+)*(?:summary|profile|objective|experience|history|skills|competencies|expertise|qualifications|education|projects?|certifications|certificates|achievements|awards|internships|training|publications|languages|interests|responsibilities|accomplishments|activities|references|technology stack|tools and technologies)(?:\s+(?:summary|overview|and skills|and awards|and training))?$/i.test(x)||(/^[A-Z][A-Z &/()–-]+$/.test(x)&&words.length>=2)||(/:$/.test(t.trim())&&words.length>=2&&words.every(w=>/^[A-Z]/.test(w)||/^(of|and|in|for|the|&)$/.test(w)))}function layoutLines(text){let rows=text.split('\n'),out=[];for(let i=0;i<rows.length;i++){let t=rows[i].trim();if(!t)continue;let prev=out.at(-1);if(i>2&&prev&&!isHeading(prev)&&!isHeading(t)&&!/^[-•*]/.test(t)&&(/[,;]$/.test(prev)||/^(?:[a-z]|\(|and\b|or\b)/.test(t))&&!/^[A-Z][^:]{0,30}:/.test(t)){out[out.length-1]+=' '+t}else out.push(t)}return out}let reviewReady=false;let master=[],allowed=new Set(),proposals=[],finalText='',original=null;let statusTimer;const status=t=>{clearTimeout(statusTimer);$('status').textContent=t;statusTimer=setTimeout(()=>{$('status').textContent=''},9000)};function invalidate(){$('generationError').textContent='';reviewReady=false;window.rotProgress?.(master.length?1:0,master.length?'Master saved · prepare your target job':'Upload your master resume to begin');$('output').hidden=true;$('approve').disabled=true;proposals=[];$('review').replaceChildren();}let candidates=new Set();function linkLine(t){return /https?:\/\/|www\.|\b(?:linkedin\.com|github\.com|gitlab\.com|bitbucket\.org)\b|^(?:linkedin|github|portfolio|website|social links|professional links)\s*:/i.test(t)}function privateLine(t){return /[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\+?\d[\d ().-]{8,}\d)|\b(?:date of birth|dob|marital status|nationality|passport|aadhaar|address|gender|phone|mobile|email)\s*:/i.test(t)}const workSubheading=/^(?:responsibilities|key responsibilities|accomplishments|achievements|duties|role|highlights)\s*:?$/i;
+const roleWords=/\b(?:engineer|developer|manager|analyst|architect|designer|consultant|intern|lead|specialist|director|associate|officer|coordinator|executive)\b/i;
+const workDate=/\b(?:19|20)\d{2}\b|\b(?:present|current)\b/i;
+function workContext(index,start){
+ const metadataIds=[];
+ for(let i=index-1;i>start&&i>=index-6;i--){
+  const text=master[i].trim();
+  if(!text)continue;
+  if(workSubheading.test(text)||/^[-*•▪‣◦]/.test(text)||/[!?]$/.test(text))break;
+  metadataIds.push(i);
+  const explicit=text.match(/^(?:company|employer|organization)\s*:\s*(.+)$/i);
+  const at=text.match(/^.+?\s+(?:at|@)\s+([^|]+?)(?:\s+[|–—].*)?$/i);
+  const prefix=text.split(/\s+[|–—]\s+/)[0].trim();
+  if(explicit||at)return {name:(explicit||at)[1].trim(),metadataIds};
+  if(/\.$/.test(prefix)&&!/(?:inc|ltd|corp|co)\.$/i.test(prefix))break;
+  if(prefix.length<=65&&!roleWords.test(prefix)&&!workDate.test(prefix)&&
+   /^[\p{L}\d][\p{L}\p{N} .,&'()/-]*$/u.test(prefix)&&prefix.split(/\s+/).length<=8)return {name:prefix,metadataIds};
+ }
+ return null;
+}
+function sections(){
+ const identity={name:'Identity & personal information',id:-1,ids:[],locked:true};
+ const links={name:'Professional links',id:-2,ids:[],locked:true};
+ const rows=[identity];
+ const workplaceIds=new Set();
+ let current=identity,workStart=-1,latestWork=null;
+ const fallbackCounts=new Map();
+ for(const [i,line] of master.entries()){
+  const text=line.trim();
+  if(!text)continue;
+  if(linkLine(text)){links.ids.push(i);continue}
+  if(privateLine(text)){identity.ids.push(i);continue}
+  const inline=text.match(/^((?:technical )?skills|experience|responsibilities|summary|education|projects|certifications)\s*:\s*\S/i);
+  if((i>0&&(isHeading(text)||workSubheading.test(text)))||inline){
+   const name=inline?inline[1]:text.replace(/:\s*$/,'');
+   const subheading=workSubheading.test(name);
+   if(!inline&&/^(?:(?:professional|work|employment|career|relevant)\s+)*(?:experience|employment|work history)$/i.test(name)){
+    workStart=i;latestWork=null;
+   }else if(!subheading&&/\b(?:education|skills|summary|projects?|certifications|interests|references)\b/i.test(name)){
+    workStart=-1;latestWork=null;
+   }
+   const locked=/\b(?:education|academic|qualification|certification|certificate|award|achievement|personal|identity|contact|reference|language|interest|publication|training|link)\b/i.test(name)&&!/\b(?:skills|experience)\b/i.test(name)&&!(workStart>=0&&subheading);
+   let title=name;
+   if(subheading&&workStart>=0){
+    latestWork=workContext(i,workStart)||latestWork;
+    if(latestWork){
+     title=latestWork.name+' – '+name;
+     for(const id of latestWork.metadataIds)workplaceIds.add(id);
+    }
+   }
+   if(subheading&&title===name){
+    const key=name.toLowerCase(),count=(fallbackCounts.get(key)||0)+1;
+    fallbackCounts.set(key,count);
+    title=name+' · '+count;
+   }
+   current={name,title,id:i,ids:[],locked};
+   rows.push(current);
+   if(inline)current.ids.push(i);
+   continue;
+  }
+  current.ids.push(i);
+ }
+ if(links.ids.length)rows.splice(1,0,links);
+ return {rows,workplaceIds};
+}
+function safeCandidates(){
+ const {rows,workplaceIds}=sections();
+ const ids=new Set();
+ for(const section of rows){
+  if(section.locked)continue;
+  for(const id of section.ids){
+   const text=master[id];
+   if(id>2&&!workplaceIds.has(id)&&!privateLine(text)&&!linkLine(text)&&!isHeading(text)&&
+    !/^\s*(?:company|employer|organization|designation|job title|period|dates?)\s*:/i.test(text)&&
+    !(workSubheading.test(section.name)&&/^\s*(?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}\b/.test(text)))ids.add(id);
+  }
+ }
+ return ids;
+}
+function localEditableIds(){
  const safe=safeCandidates();
  const ids=[];
- for(const section of sections()){
+ for(const section of sections().rows){
   for(const id of section.ids){
    if(!safe.has(id))continue;
    const line=master[id].trim();
@@ -17,38 +96,71 @@ function draw(){
  candidates=new Set([...candidates,...localEditableIds()].filter(id=>safe.has(id)));
  allowed=new Set([...allowed].filter(id=>candidates.has(id)));
  const list=$('lines');
+ const openSections=new Set([...list.querySelectorAll('details[open]')].map(node=>node.dataset.section));
+ const updates=[];
  const all=document.createElement('button');
  all.type='button';
- all.textContent=allowed.size===candidates.size&&candidates.size?'Deselect all':'Select all editable';
  all.disabled=!candidates.size;
  all.onclick=()=>{allowed=allowed.size===candidates.size?new Set():new Set(candidates);changed()};
+ updates.push(()=>{all.textContent=allowed.size===candidates.size&&candidates.size?'Deselect all':'Select all editable'});
  list.replaceChildren(all);
- function changed(){persist().catch(()=>{});invalidate();draw();renderManual()}
- for(const section of sections()){
-  const ids=section.ids.filter(id=>candidates.has(id));
+ function changed(){
+  for(const update of updates)update();
+  persist().catch(()=>{});
+  invalidate();
+  renderManual();
+ }
+ function checkbox(ids,label){
+  const input=document.createElement('input');
+  input.type='checkbox';
+  if(label)input.setAttribute('aria-label',label);
+  input.onchange=()=>{for(const id of ids)input.checked?allowed.add(id):allowed.delete(id);changed()};
+  updates.push(()=>{
+   const count=ids.filter(id=>allowed.has(id)).length;
+   input.checked=count===ids.length;
+   input.indeterminate=count>0&&!input.checked;
+  });
+  return input;
+ }
+ for(const section of sections().rows){
   if(!section.ids.length)continue;
-  const row=document.createElement(ids.length?'label':'div');
+  const title=section.title||section.name;
+  const ids=section.ids.filter(id=>candidates.has(id));
+  const row=document.createElement('div');
   row.className='section-choice';
-  if(ids.length){
-   const checkbox=document.createElement('input');
-   checkbox.type='checkbox';
-   checkbox.checked=ids.every(id=>allowed.has(id));
-   checkbox.indeterminate=!checkbox.checked&&ids.some(id=>allowed.has(id));
-   checkbox.onchange=()=>{for(const id of ids)checkbox.checked?allowed.add(id):allowed.delete(id);changed()};
-   row.append(checkbox);
-  }
-  const copy=document.createElement('span');
-  const heading=document.createElement('strong');
-  heading.textContent=section.name;
   const detail=document.createElement('small');
-  const count=(n,label)=>n+' '+label+(n===1?' line':' lines');
-  detail.textContent=ids.length?count(ids.length,'editable')+' · '+count(section.ids.length,'total'):
-   (section.locked?'Protected':'No editable lines')+' · '+count(section.ids.length,'total');
-  copy.append(heading,detail);
-  row.append(copy);
+  if(ids.length){
+   row.append(checkbox(ids,'Select all points in '+title));
+   const expand=document.createElement('details');
+   expand.dataset.section=String(section.id);
+   expand.open=openSections.has(expand.dataset.section);
+   const summary=document.createElement('summary');
+   summary.append(title,detail);
+   expand.append(summary);
+   const points=document.createElement('div');
+   points.className='section-points';
+   for(const id of ids){
+    const point=document.createElement('label');
+    const text=document.createElement('span');
+    text.textContent=master[id].trim();
+    point.append(checkbox([id]),text);
+    points.append(point);
+   }
+   expand.append(points);
+   row.append(expand);
+   updates.push(()=>{detail.textContent=ids.filter(id=>allowed.has(id)).length+' of '+ids.length+' selected · '+ids.length+' editable '+(ids.length===1?'line':'lines')});
+  }else{
+   const copy=document.createElement('span');
+   const heading=document.createElement('strong');
+   heading.textContent=title;
+   detail.textContent=(section.locked?'Protected':'No editable lines')+' · '+section.ids.length+' total '+(section.ids.length===1?'line':'lines');
+   copy.append(heading,detail);
+   row.append(copy);
+  }
   list.append(row);
  }
- $('saved').textContent='Select the sections you want to edit. Personal information and protected sections stay locked.';
+ for(const update of updates)update();
+ $('saved').textContent='Use a section checkbox to select all its points, or expand the section to choose individual points.';
 }
 let db,analysisCache='',pendingOriginal=null,owner=null,ready=false;
 function openDB(){return new Promise((resolve,reject)=>{let q=indexedDB.open('ResumeOnTrack',1);q.onupgradeneeded=()=>q.result.createObjectStore('resumes');q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)})}
@@ -233,7 +345,7 @@ $('save').onclick=async()=>{
  if(!analysisCache&&key())analyze().catch(e=>status(e.message));
 };
 $('erase').onclick=async()=>{if(!ready||busy||!confirm('Permanently delete this saved resume and analysis?'))return;working(true,'Deleting saved resume…');try{await queueStorage(()=>commitStorage(null));vaultKey=null;vaultSalt=null;master=[];allowed=new Set();candidates=new Set();original=null;pendingOriginal=null;analysisCache='';finalText='';$('finalEditorPanel')?.remove();$('master').value='';$('analysisResult').textContent='';$('preview').replaceChildren();$('storageInfo').textContent='Resume storage: this device only';draw();renderManual();invalidate();status('Saved resume deleted.');window.rotNavigate?.('profile')}catch(e){status(e.message)}finally{working(false,'')}};$('prompt').onclick=()=>runModify();
-$('load').onclick=()=>{try{invalidate();let raw=$('reply').value.trim();let fenced=raw.match(/\x60\x60\x60(?:json)?\s*([\s\S]*?)\x60\x60\x60/i);if(fenced)raw=fenced[1].trim();if(raw.startsWith(String.fromCharCode(96,96,96)))raw=raw.slice(raw.indexOf('\n')+1,raw.lastIndexOf(String.fromCharCode(96,96,96)));let x=JSON.parse(raw);if(!Array.isArray(x.changes))throw Error('Invalid response');let seen=new Set();for(let c of x.changes){if(!Number.isInteger(c.id)||!allowed.has(c.id)||seen.has(c.id)||typeof c.text!=='string'||!c.text.trim())throw Error('Invalid or locked line in response');seen.add(c.id)}proposals=x.changes.map(c=>({...c,selected:true}));for(let c of proposals){let box=document.createElement('div');box.className='line';let label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=true;check.onchange=()=>{c.selected=check.checked;$('output').hidden=true};label.append(check,' Apply change');let old=document.createElement('p');old.textContent='Original: '+master[c.id];let edit=document.createElement('textarea');edit.value=c.text;edit.oninput=()=>{c.text=edit.value;$('output').hidden=true};let why=document.createElement('small');why.textContent=c.reason||'';box.append(label,old,edit,why);$('review').append(box)}if(Array.isArray(x.missing_skills)){let p=document.createElement('p');p.textContent='Missing skills (not added): '+x.missing_skills.join(', ');$('review').append(p)}reviewReady=true;if(!proposals.length){let p=document.createElement('p');p.textContent='No changes needed. You can approve your existing resume.';$('review').append(p)}$('approve').disabled=false;status('Review all suggestions before approving.')}catch(e){invalidate();status(e.message)}};
+$('load').onclick=()=>{try{invalidate();let raw=$('reply').value.trim();let fenced=raw.match(/\x60\x60\x60(?:json)?\s*([\s\S]*?)\x60\x60\x60/i);if(fenced)raw=fenced[1].trim();if(raw.startsWith(String.fromCharCode(96,96,96)))raw=raw.slice(raw.indexOf('\n')+1,raw.lastIndexOf(String.fromCharCode(96,96,96)));let x=JSON.parse(raw);if(!Array.isArray(x.changes))throw Error('Invalid response');let seen=new Set();for(let c of x.changes){if(!Number.isInteger(c.id)||!allowed.has(c.id)||seen.has(c.id)||typeof c.text!=='string'||!c.text.trim())throw Error('Invalid or locked line in response');seen.add(c.id)}proposals=x.changes.map(c=>({...c,selected:true}));for(let c of proposals){let box=document.createElement('div');box.className='line';let label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=true;check.onchange=()=>{c.selected=check.checked;$('output').hidden=true};label.append(check,' Apply change');let old=document.createElement('p');old.textContent='Original: '+master[c.id];let edit=document.createElement('textarea');edit.value=c.text;edit.oninput=()=>{c.text=edit.value;$('output').hidden=true};let why=document.createElement('small');why.textContent=c.reason||'';box.append(label,old,edit,why);$('review').append(box)}if(Array.isArray(x.missing_skills)&&x.missing_skills.length){let p=document.createElement('p');p.textContent='Missing skills (not added): '+x.missing_skills.join(', ');$('review').append(p)}reviewReady=true;if(!proposals.length){let p=document.createElement('p');p.textContent='No edits were suggested. You can keep your existing resume or make manual edits.';$('review').append(p)}$('approve').disabled=false;status('Review all suggestions before approving.')}catch(e){invalidate();status(e.message)}};
 $('approve').onclick=()=>{if(!reviewReady||busy)return;let out=[...master];for(let c of proposals)if(c.selected&&allowed.has(c.id)){if(!c.text.trim())return status('Replacement cannot be empty');out[c.id]=c.text}finalText=out.join('\n');$('preview').replaceChildren(...layoutLines(finalText).map((t,i)=>{let p=document.createElement('span');p.className=i===0?'resume-name':i<3?'resume-contact':isHeading(t)?'resume-heading':'resume-line';p.textContent=t;return p}).flatMap((p,i)=>i?[document.createTextNode('\n'),p]:[p]));$('output').hidden=false;renderFinalEditor();updateExportFormat();window.rotNavigate?.('output');window.rotProgress?.(4,'Resume approved · ready to download')};function updateExportFormat(){const hasText=!!finalText.trim();$('pdf').disabled=!hasText;$('word').disabled=!hasText;const sourceDocx=!!original&&/\.docx$/i.test(original.name),sourcePdf=!!original&&/\.pdf$/i.test(original.name),unchanged=finalText===master.join('\n');$('original').disabled=!hasText||!(sourceDocx||sourcePdf);$('original').textContent=sourcePdf?'Download original PDF':'Download original-design Word';$('formatNote').textContent=sourceDocx?'Original format recommended. Word preserves source styles; longer text may reflow.':sourcePdf?(unchanged?'Original PDF available without changes.':'Experimental original PDF editing: only supported equal-width text replacements; unsupported edits are blocked.'):'Original design unavailable for pasted text. Choose an ATS export below.';}
 function renderFinalEditor(){
  let preview=$('preview'), prior=$('finalEditorPanel');if(prior)prior.remove();
@@ -285,7 +397,10 @@ window.addEventListener('pageshow',()=>{$('connect').disabled=false;if(!key()&&s
 $('disconnect').onclick=()=>{if(!confirm('Disconnect? Your saved resume will remain on this device.'))return;sessionStorage.removeItem('rot-or-key');sessionStorage.removeItem('rot-usage');sessionStorage.removeItem('rot-pkce');sessionStorage.removeItem('rot-account');location.replace(new URL('index.html',location.href))};
 async function callback(){let p=new URLSearchParams(location.search);if(!p.has('code')&&!p.has('error'))return;let pending=JSON.parse(sessionStorage.getItem('rot-pkce')||'null');sessionStorage.removeItem('rot-pkce');history.replaceState(null,'',new URL('index.html',location.href));if(!pending||p.get('state')!==pending.state||Date.now()-pending.at>1800000)throw Error('Authorization expired or state mismatch. Connect again.');if(p.has('error'))throw Error('Authorization declined.');let r=await fetch('https://openrouter.ai/api/v1/auth/keys',{method:'POST',signal:AbortSignal.timeout(30000),headers:{'Content-Type':'application/json'},body:JSON.stringify({code:p.get('code'),code_verifier:pending.verifier,code_challenge_method:'S256'})});let j=await r.json();if(!r.ok||typeof j.key!=='string')throw Error('OpenRouter authorization failed. Try connecting again.');let identity=j.user_id;if(!identity){let profile=prompt('OpenRouter did not provide an account ID. Enter your existing local profile name, or choose a new one. Saved resumes are protected by your vault passphrase.');if(!profile?.trim())throw Error('Local profile selection cancelled.');identity='local:'+profile.trim().toLowerCase()}else identity=String(identity);sessionStorage.setItem('rot-account',identity);sessionStorage.setItem('rot-or-key',j.key)}
 function redact(t){return t.replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi,'[email]').replace(/(?:\+?\d[\d ().-]{8,}\d)/g,'[number]')}
-let engineUsed='';function localFallback(instruction,data){if(instruction.startsWith('Identify')){const available=new Set(data.map(row=>row.id));const ids=localEditableIds().filter(id=>available.has(id));return {summary:'Local fallback: conservative skills and responsibility detection. Review selected sections.',editable_ids:ids}}let jd=data.jd.toLowerCase(),changes=[];const norm=t=>t.toLowerCase().replace(/[^a-z0-9+#.]+/g,' ').trim();const has=t=>(' '+norm(jd)+' ').includes(' '+norm(t)+' ');for(let {id,text} of data.resume){let m=text.match(/^((?:technical )?skills\s*:\s*)(.+)$/i);if(m&&m[2].includes(',')){let parts=m[2].split(',').map(x=>x.trim());let ordered=[...parts.filter(has),...parts.filter(x=>!has(x))];let next=m[1]+ordered.join(', ');if(next!==text&&parts.some(has))changes.push({id,text:next,reason:'Local fallback: prioritize existing skills explicitly mentioned in JD'})}else if(/^(?:[-•*]\s*)?worked on developing\b/i.test(text)){let next=text.replace(/^(\s*[-•*]?\s*)worked on developing\b/i,'$1Developed');if(next!==text&&norm(text).split(' ').some(w=>w.length>4&&has(w)))changes.push({id,text:next,reason:'Local fallback: concise action verb; existing facts retained'})}}return {changes,missing_skills:[],local_note:'Local fallback uses conservative matching; missing skills and contextual rewriting are not fully assessed.'}}// Remote requests are opt-in, with an exact editable payload preview.
+function localSectionDetection(data){
+ const available=new Set(data.map(row=>row.id));
+ return {summary:'Sections detected on this device. Review the points you want to edit.',editable_ids:localEditableIds().filter(id=>available.has(id))};
+}
 function resumeIdentity(){
  return String(master.find(t=>t.trim())||'').trim().replace(/^(?:full\s+)?name\s*:\s*/i,'');
 }
@@ -342,6 +457,7 @@ function reviewRemotePayload(payload){
    event.preventDefault();
    dialog.close(event.submitter?.value||'local');
   }
+  $('privacyLocal').textContent=analysis?'Keep it local':'Cancel';
   dialog.returnValue='';
   form.addEventListener('submit',submit);
   dialog.addEventListener('close',close,{once:true});
@@ -349,27 +465,40 @@ function reviewRemotePayload(payload){
  });
 }
 async function ai(instruction,data){
- engineUsed='Local fallback';
- let fallbackReason='';
+ const analysis=Array.isArray(data);
  const {payload,mapping}=privacyPayload(data);
- const rows=Array.isArray(payload)?payload:payload.resume;
+ const rows=analysis?payload:payload.resume;
  const approved=rows.length?await reviewRemotePayload(payload):null;
- if(approved){try{
-   const sent=Array.isArray(approved)?approved:approved.resume;
-   const fields=sent.map(row=>row.text);
-   if(!Array.isArray(payload))fields.push(approved.jd,approved.feedback);
-   if(fields.some(value=>{const unmasked=value.replace(/\[ROT_PRIVATE_\d+\]/g,'');return containsProtectedValue(unmasked,mapping)}))throw Error('Protected value still present');
-   let x=await remoteAI(instruction,approved);
-   if(Array.isArray(x.changes))for(let c of x.changes){
-    let source=sent.find(r=>r.id===c.id);if(!source||typeof c.text!=='string')throw Error('Invalid change');
-    const tokens=t=>(t.match(/\[ROT_PRIVATE_\d+\]/g)||[]).sort().join('|');
-    if(tokens(c.text)!==tokens(source.text))throw Error('Protected placeholder changed');
-    for(let [token,value] of mapping)c.text=c.text.split(token).join(value);
-    if(c.text.includes('ROT_PRIVATE_'))throw Error('Unresolved placeholder');
+ if(!approved){
+  if(analysis)return localSectionDetection(data);
+  return null;
+ }
+ const sent=analysis?approved:approved.resume;
+ const fields=sent.map(row=>row.text);
+ if(!analysis)fields.push(approved.jd,approved.feedback);
+ if(fields.some(value=>containsProtectedValue(value.replace(/\[ROT_PRIVATE_\d+\]/g,''),mapping))){
+  throw Error('Protected details are still present. Remove them before sending.');
+ }
+ function validateResponse(result){
+  if(analysis)return;
+  const seen=new Set();
+  const tokens=text=>(text.match(/\[ROT_PRIVATE_\d+\]/g)||[]).sort().join('|');
+  for(const change of result.changes){
+   const source=change&&sent.find(row=>row.id===change.id);
+   if(!source||seen.has(change.id)||typeof change.text!=='string'||!change.text.trim()||tokens(change.text)!==tokens(source.text)){
+    throw Error('Invalid or protected resume change');
    }
-   engineUsed='AI';return x;
-  }catch(e){fallbackReason=e.message}}
- let x=localFallback(instruction,data);x.local_note=fallbackReason?'Local fallback used. '+fallbackReason:'Private local analysis used.';return x;
+   seen.add(change.id);
+   for(const [token,value] of mapping)change.text=change.text.split(token).join(value);
+   if(change.text.includes('ROT_PRIVATE_'))throw Error('Unresolved private placeholder');
+  }
+ }
+ try{
+  return await remoteAI(instruction,approved,validateResponse);
+ }catch(error){
+  if(!analysis)throw error;
+  return {...localSectionDetection(data),local_note:error.message};
+ }
 }
 const FREE_MODELS=[
  'google/gemma-4-31b-it:free',
@@ -380,7 +509,7 @@ const MODEL_UNAVAILABLE='No configured free OpenRouter model currently offers an
 function freePricing(pricing){
  return ['prompt','completion'].every(field=>pricing?.[field]!=null&&pricing[field]!==''&&Number(pricing[field])===0);
 }
-async function remoteAI(instruction,data){
+async function remoteAI(instruction,data,validateResponse){
  const token=key();
  if(!token)throw Error('Connect OpenRouter first.');
  const root='https://openrouter.ai/api/v1';
@@ -416,9 +545,10 @@ async function remoteAI(instruction,data){
    recordUsage(result);
    if(result.error)throw Error('Provider returned an error');
    const content=result.choices?.[0]?.message?.content;
-   const text=typeof content==='string'?content:Array.isArray(content)?content.map(part=>part?.text||'').join(''):'';
+   const text=typeof content==='string'?content:Array.isArray(content)?content.map(part=>typeof part==='string'?part:typeof part?.text==='string'?part.text:part?.text?.value||'').join(''):'';
    const parsed=JSON.parse(text.trim().replace(/^```(?:json)?\s*/i,'').replace(/```$/,''));
    if(instruction.startsWith('Identify')?(!Array.isArray(parsed.editable_ids)||typeof parsed.summary!=='string'):!Array.isArray(parsed.changes))throw Error('Unexpected response');
+   validateResponse(parsed);
    return parsed;
   }catch(error){
    if(error.message.startsWith('Connection expired'))throw error;
@@ -431,7 +561,7 @@ async function remoteAI(instruction,data){
 function working(on,msg){busy=on;$('progress').hidden=!on;$('progressText').textContent=msg;$('prompt').disabled=on;$('analyze').disabled=on;$('save').disabled=on;$('master').disabled=on;$('file').disabled=on;$('jd').disabled=on;$('jdfile').disabled=on;$('feedback').disabled=on;$('lines').inert=on;$('approve').disabled=on||!reviewReady}
 async function analyze(){if(busy||!ready||!master.length)return;if(!key())return;let cached=analysisCache;if(cached){$('analysisResult').textContent=cached;draw();return}working(true,'Analyzing resume…');try{let safe=safeCandidates();let lines=master.map((text,id)=>({id,text:redact(text)})).filter(x=>safe.has(x.id)&&!/\[email\]|\[number\]/.test(x.text));let x=await ai('Identify existing technical skills and responsibility lines only. Never select personal details, dates, education, employer names, job titles or headings. Return {summary:string,editable_ids:number[]}.',lines);if(!Array.isArray(x.editable_ids)||typeof x.summary!=='string')throw Error('Invalid analysis. Retry.');allowed=new Set(x.editable_ids.filter(id=>Number.isInteger(id)&&lines.some(l=>l.id===id)));candidates=new Set(allowed);analysisCache=x.summary;await persist();draw();renderManual();$('analysisResult').textContent=x.summary;status(x.local_note||'AI identified editable sections. Verify selections before modifying.');window.rotProgress?.(1,'Master analyzed · confirm editable lines to continue')}finally{working(false,'')}}
 $('analyze').onclick=()=>analyze().catch(e=>status(e.message));
-async function runModify(){if(busy||!ready)return;if(!allowed.size||!$('jd').value.trim())return status('Select editable sections and enter a job description.');if($('master').value!==master.join('\n'))return status('Save the master resume first.');invalidate();working(true,'Matching resume to job description…');try{let x=await ai('Rewrite only supplied editable lines to match the job description. Preserve facts and never invent skills, metrics, experience or credentials. Return {changes:[{id:number,text:string,reason:string}],missing_skills:string[]}. Omit unchanged lines.',{resume:[...allowed].map(id=>({id,text:redact(master[id])})).filter(l=>!l.text.includes('[email]')&&!l.text.includes('[number]')),jd:redact($('jd').value),feedback:redact($('feedback').value)});$('reply').value=JSON.stringify(x);$('load').click();$('reply').value='';if(reviewReady){window.rotNavigate?.('changes');window.rotProgress?.(2,engineUsed+' suggestions ready · review and approve');if(x.local_note)status(x.local_note)}}catch(e){status(e.message)}finally{working(false,'')}}
+async function runModify(){if(busy||!ready)return;if(!allowed.size||!$('jd').value.trim())return status('Select editable sections and enter a job description.');if($('master').value!==master.join('\n'))return status('Save the master resume first.');invalidate();working(true,'Matching resume to job description…');try{let x=await ai('Rewrite only supplied editable lines to match the job description. Preserve facts and never invent skills, metrics, experience or credentials. Return {changes:[{id:number,text:string,reason:string}],missing_skills:string[]}. Omit unchanged lines.',{resume:[...allowed].map(id=>({id,text:redact(master[id])})).filter(l=>!l.text.includes('[email]')&&!l.text.includes('[number]')),jd:redact($('jd').value),feedback:redact($('feedback').value)});if(!x)return;$('reply').value=JSON.stringify(x);$('load').click();$('reply').value='';if(reviewReady){window.rotNavigate?.('changes');window.rotProgress?.(2,'AI suggestions ready · review and approve');}}catch(e){$('generationError').textContent=e.message;window.rotNavigate?.('target')}finally{working(false,'')}}
 $('workspace').hidden=true;callback().then(async()=>{if(key()){$('authTitle').textContent='Preparing your workspace';$('authDetail').textContent='Restoring your saved resume and preferences…';await restore()}authUI();$('authLoading').hidden=true;$('login').hidden=false;if(key()){showUsage();refreshUsage()}if(key()&&master.length){window.rotProgress?.(1,'Master saved · confirm editable lines to continue');if(analysisCache&&allowed.size){window.rotNavigate?.('target')}else analyze().catch(e=>status(e.message))}}).catch(e=>{$('authLoading').hidden=true;$('login').hidden=false;$('connection').textContent=e.message;$('connect').hidden=false;$('disconnect').hidden=true});
 
 function getUsage(){try{return JSON.parse(sessionStorage.getItem('rot-usage'))||{requests:0,tokens:0,cost:0,reported:0,model:''}}catch{return {requests:0,tokens:0,cost:0,reported:0,model:''}}}
