@@ -68,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/site"
-          cp index.html app.js manifest.json sw.js icon-192.png icon-512.png "$RUNNER_TEMP/site/"
+          cp index.html app.js pdf-worker.js pdf_engine.py manifest.json sw.js icon-192.png icon-512.png "$RUNNER_TEMP/site/"
           npx --yes wrangler@4 pages deploy "$RUNNER_TEMP/site" --project-name=resumeontrack --branch=main
   live:
     needs: deploy
@@ -92,7 +92,7 @@ jobs:
           import {createHash} from 'node:crypto';
           import {readFileSync} from 'node:fs';
           test('production assets match deployed commit',async({request})=>{
-            for(const file of ['index.html','app.js','manifest.json','sw.js','icon-192.png','icon-512.png']){
+            for(const file of ['index.html','app.js','pdf-worker.js','pdf_engine.py','manifest.json','sw.js','icon-192.png','icon-512.png']){
               await expect.poll(async()=>{const r=await request.get('/'+file+'?qa='+process.env.GITHUB_SHA,{headers:{'Cache-Control':'no-cache'}});return r.ok()&& (await r.body()).equals(readFileSync(file));},{timeout:60000}).toBe(true);
             }
           });
