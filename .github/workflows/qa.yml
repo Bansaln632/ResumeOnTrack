@@ -6,6 +6,15 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  pdf-engine:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pypdf==5.4.0 reportlab==4.4.0
+      - run: python -m unittest discover -s tests -p test_pdf_engine.py -v
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -41,7 +50,7 @@ jobs:
           const profile=process.env.PROFILE;
           const engine=process.env.ENGINE;
           const device=profile==='iphone-webkit'?devices['iPhone 13']:profile==='ipad-webkit'?devices['iPad (gen 7)']:{viewport:{width:1440,height:900}};
-          export default defineConfig({...base,workers:2,projects:[{name:profile,use:{...base.use,...device,browserName:engine},grepInvert:engine==='chromium'?undefined:/PDF import from actual Chromium PDF|PDF export produces PDF bytes/}]});
+          export default defineConfig({...base,workers:2,projects:[{name:profile,use:{...base.use,...device,browserName:engine}}]});
           EOF
           npx playwright test --config=playwright.matrix.config.mjs --reporter=list,html
       - uses: actions/upload-artifact@v4
@@ -53,7 +62,7 @@ jobs:
             test-results/
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: browser
+    needs: [browser, pdf-engine]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -68,7 +77,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/site"
-          cp index.html app.js manifest.json sw.js icon-192.png icon-512.png "$RUNNER_TEMP/site/"
+          cp index.html app.js pdf-worker.js pdf_engine.py manifest.json sw.js icon-192.png icon-512.png "$RUNNER_TEMP/site/"
           npx --yes wrangler@4 pages deploy "$RUNNER_TEMP/site" --project-name=resumeontrack --branch=main
   live:
     needs: deploy
@@ -92,7 +101,7 @@ jobs:
           import {createHash} from 'node:crypto';
           import {readFileSync} from 'node:fs';
           test('production assets match deployed commit',async({request})=>{
-            for(const file of ['index.html','app.js','manifest.json','sw.js','icon-192.png','icon-512.png']){
+            for(const file of ['index.html','app.js','pdf-worker.js','pdf_engine.py','manifest.json','sw.js','icon-192.png','icon-512.png']){
               await expect.poll(async()=>{const r=await request.get('/'+file+'?qa='+process.env.GITHUB_SHA,{headers:{'Cache-Control':'no-cache'}});return r.ok()&& (await r.body()).equals(readFileSync(file));},{timeout:60000}).toBe(true);
             }
           });

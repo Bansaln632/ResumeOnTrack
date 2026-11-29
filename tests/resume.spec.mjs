@@ -1,8 +1,10 @@
+import {mockDialogs} from './dialogs.mjs';
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import JSZip from 'jszip';
 const resume='Name: Alex Example\nEmail: alex@example.com\nRole: Engineer\nSkills: Java, SQL\nExperience: Optimized SQL queries.';
 test('resume lifecycle, exports, errors and isolation', async ({page})=>{
+ mockDialogs(page);
  let calls=0, mode='normal';
  await page.addInitScript(()=>{if(!sessionStorage.getItem('qa-init')){sessionStorage.setItem('qa-init','1');sessionStorage.setItem('rot-account','qa');sessionStorage.setItem('rot-or-key','mock');}});
  await page.route('https://openrouter.ai/api/v1/**',async route=>{
@@ -39,7 +41,7 @@ test('resume lifecycle, exports, errors and isolation', async ({page})=>{
  await page.evaluate(()=>window.rotNavigate('target'));
  mode='zero'; await page.locator('#prompt').click(); await expect(page.locator('#approve')).toBeEnabled(); await page.locator('#approve').click(); await expect(page.locator('#preview')).toHaveText(resume);
  await page.evaluate(()=>window.rotNavigate('target'));
- mode='locked'; await page.locator('#prompt').click(); await expect(page.locator('#status')).toContainText('Invalid or locked'); await expect(page.locator('#approve')).toBeDisabled();
+ mode='locked'; await page.locator('#prompt').click(); await expect(page.locator('#status')).toContainText('Invalid change'); await expect(page.locator('#approve')).toBeEnabled(); await page.locator('#approve').click(); await expect(page.locator('#preview')).toHaveText(resume); await page.evaluate(()=>window.rotNavigate('target'));
  mode='rate'; await page.locator('#prompt').click(); await expect(page.locator('#status')).toContainText('rate limit');
  await page.evaluate(()=>sessionStorage.setItem('rot-account','qa-other')); await page.reload(); await expect(page.locator('#master')).toHaveValue('');
  await page.evaluate(()=>sessionStorage.setItem('rot-account','qa')); await page.reload(); await expect(page.locator('#master')).toHaveValue(resume);
