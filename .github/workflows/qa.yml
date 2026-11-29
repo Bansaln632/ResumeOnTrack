@@ -85,7 +85,7 @@ jobs:
         run: |
           cat > playwright.live.config.mjs <<'EOF'
           import {defineConfig} from '@playwright/test';
-          export default defineConfig({testDir:'./tests',testMatch:['resume.spec.mjs','extended.spec.mjs','live-cloudflare.spec.mjs','pwa.spec.mjs'],timeout:90000,workers:2,use:{baseURL:'https://resumeontrack.pages.dev',browserName:'chromium',trace:'retain-on-failure'}});
+          export default defineConfig({testDir:'./tests',testMatch:['resume.spec.mjs','extended.spec.mjs','live-cloudflare.spec.mjs','pwa.spec.mjs'],timeout:90000,workers:2,use:{baseURL:'https://resumeontrack.pages.dev',browserName:'chromium',serviceWorkers:'block',trace:'retain-on-failure'}});
           EOF
           cat > tests/live-cloudflare.spec.mjs <<'EOF'
           import {test,expect} from '@playwright/test';
