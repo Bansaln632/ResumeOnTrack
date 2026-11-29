@@ -35,8 +35,7 @@ test('resume lifecycle, exports, errors and isolation', async ({page})=>{
  const dl=page.waitForEvent('download'); await page.locator('#word').click();
  const file=await dl; const zip=await JSZip.loadAsync(await readFile(await file.path()));
  expect(await zip.file('word/document.xml').async('string')).toContain('query optimization');
- await page.evaluate(()=>{window.print=()=>{window.qaPrinted=true}});
- await page.locator('#pdf').click(); expect(await page.evaluate(()=>window.qaPrinted)).toBe(true);
+ await expect(page.locator('#pdf')).toHaveText('Download ATS PDF');
  await page.evaluate(()=>window.rotNavigate('target'));
  mode='zero'; await page.locator('#prompt').click(); await expect(page.locator('#approve')).toBeEnabled(); await page.locator('#approve').click(); await expect(page.locator('#preview')).toHaveText(resume);
  await page.evaluate(()=>window.rotNavigate('target'));

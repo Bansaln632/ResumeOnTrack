@@ -1,4 +1,4 @@
-const CACHE='rot-shell-v4';
+const CACHE='rot-shell-v5';
 const ASSETS=['index.html','app.js','manifest.json','icon-192.png','icon-512.png'];
 const assetURL=path=>new URL(path,self.registration.scope).href;
 self.addEventListener('install',e=>e.waitUntil((async()=>{
