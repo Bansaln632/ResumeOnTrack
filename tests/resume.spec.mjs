@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import JSZip from 'jszip';
 const resume='Name: Alex Example\nEmail: alex@example.com\nRole: Engineer\nSkills: Java, SQL\nExperience: Optimized SQL queries.';
 test('resume lifecycle, exports, errors and isolation', async ({page})=>{
- mockDialogs(page);
+ await mockDialogs(page);
  let calls=0, mode='normal';
  await page.addInitScript(()=>{if(!sessionStorage.getItem('qa-init')){sessionStorage.setItem('qa-init','1');sessionStorage.setItem('rot-account','qa');sessionStorage.setItem('rot-or-key','mock');}});
  await page.route('https://openrouter.ai/api/v1/**',async route=>{

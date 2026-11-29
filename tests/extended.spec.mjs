@@ -4,7 +4,7 @@ import {test,expect} from '@playwright/test';
 import JSZip from 'jszip';
 const resume='Alex Example\nalex@example.com\nEngineer\nSkills: Java, SQL\nExperience: Optimized SQL queries.';
 async function setup(page){
- mockDialogs(page);
+ await mockDialogs(page);
  const state={calls:[],mode:'normal'};
  await page.addInitScript(()=>{if(!sessionStorage.getItem('qa-init')){sessionStorage.setItem('qa-init','1');sessionStorage.setItem('rot-account','qa');sessionStorage.setItem('rot-or-key','mock')}});
  await page.route('https://openrouter.ai/api/v1/**',async r=>{

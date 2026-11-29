@@ -1,0 +1,52 @@
+name: GitHub test deployment
+on:
+  push:
+    branches: [fix/openrouter-onboarding]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.ref == 'refs/heads/fix/openrouter-onboarding'
+    runs-on: ubuntu-24.04
+    outputs:
+      pages: ${{ steps.settings.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Collect deployable app
+        run: |
+          mkdir preview
+          cp index.html app.js pdf-worker.js pdf_engine.py manifest.json sw.js icon-192.png icon-512.png preview/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resumeontrack-test-site
+          path: preview/
+      - name: Check whether Pages is enabled
+        id: settings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          enabled=$(gh api "repos/$GITHUB_REPOSITORY" --jq .has_pages)
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+          if [ "$enabled" != true ]; then
+            echo "GitHub Pages is disabled. The test site is available as an Actions artifact." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.settings.outputs.enabled == 'true'
+        with:
+          path: preview/
+  pages:
+    needs: package
+    if: needs.package.outputs.pages == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        uses: actions/deploy-pages@v4
+        id: deployment

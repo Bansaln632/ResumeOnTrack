@@ -27,7 +27,7 @@ async function approve(page) {
 }
 
 test('local analysis sends no resume data and the vault requires its passphrase',async({page})=>{
- mockDialogs(page,{remote:false});
+ await mockDialogs(page,{remote:false});
  const requests=[];
  await page.route('https://openrouter.ai/api/v1/{models,chat/completions}',route=>{
   requests.push(route.request().url());
@@ -51,18 +51,18 @@ test('local analysis sends no resume data and the vault requires its passphrase'
  expect(stored.encrypted).toBe(1);
  expect(Buffer.from(stored.ciphertext).includes(Buffer.from('Alex Example'))).toBe(false);
  page.removeAllListeners('dialog');
- mockDialogs(page,{remote:false,passphrase:'wrong-test-passphrase'});
+ await mockDialogs(page,{remote:false,passphrase:'wrong-test-passphrase'});
  await page.reload();
  await expect(page.locator('#connection')).toContainText('Unable to unlock');
  await expect(page.locator('#workspace')).toBeHidden();
  page.removeAllListeners('dialog');
- mockDialogs(page,{remote:false});
+ await mockDialogs(page,{remote:false});
  await page.reload();
  await expect(page.locator('#master')).toHaveValue(resume);
 });
 
 test('remote review masks header identity and contact data while keeping company context',async({page})=>{
- mockDialogs(page);
+ await mockDialogs(page);
  const requests=[];
  await page.route('https://openrouter.ai/api/v1/models',route=>route.fulfill({json:{data:[{
   id:'qa:free',pricing:{prompt:'0',completion:'0'},context_length:24000,architecture:{output_modalities:['text']}
@@ -89,7 +89,7 @@ test('remote review masks header identity and contact data while keeping company
 });
 
 test('Word export preserves table, styles, link targets and untouched runs after final edits',async({page})=>{
- mockDialogs(page,{remote:false});
+ await mockDialogs(page,{remote:false});
  await connect(page);
  const fixture=new JSZip();
  fixture.file('word/document.xml','<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>'+
@@ -126,11 +126,11 @@ test('Word export preserves table, styles, link targets and untouched runs after
 });
 
 test('an open tab cannot overwrite a newer vault record',async({page,context})=>{
- mockDialogs(page,{remote:false});
+ await mockDialogs(page,{remote:false});
  await connect(page);
  await saveText(page);
  const another=await context.newPage();
- mockDialogs(another,{remote:false});
+ await mockDialogs(another,{remote:false});
  await connect(another);
  await expect(another.locator('#master')).toHaveValue(resume);
  await page.locator('#master').fill(resume.replace('Alex Example','Taylor Example'));
@@ -142,4 +142,38 @@ test('an open tab cannot overwrite a newer vault record',async({page,context})=>
  await expect(another.locator('#status')).toContainText('changed in another tab');
  await another.reload();
  await expect(another.locator('#master')).toHaveValue(/Taylor Example/);
+});
+
+test('resume upload shows readable privacy review and editable mobile sections',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await mockDialogs(page,{autoReview:false});
+ await connect(page);
+ const source=[
+  'Name: Alex Example','alex@example.test','github.com/alex',
+  'SUMMARY OF EXPERIENCE','Enterprise software delivery for Acme.',
+  'TECHNICAL SKILLS','Cloud platforms: AWS','Languages: Java',
+  'EDUCATION','University of Example',
+  'PROFESSIONAL EXPERIENCE','Acme Systems','Responsibilities',
+  'Coordinate daily operations and support releases.',
+  'PERSONAL PROJECT','Responsibilities','Maintain project documentation.'
+ ].join('\n');
+ let remoteCalls=0;
+ await page.route('https://openrouter.ai/api/v1/models',route=>{remoteCalls++;return route.abort()});
+ await page.locator('#file').setInputFiles({name:'resume.txt',mimeType:'text/plain',buffer:Buffer.from(source)});
+ const review=page.getByRole('dialog',{name:'Review what goes to OpenRouter'});
+ await expect(review).toBeVisible();
+ await expect(review.locator('textarea').first()).toHaveValue('Enterprise software delivery for Acme.');
+ expect(await review.locator('textarea').evaluateAll(fields=>fields.map(field=>field.value).join('\n'))).not.toMatch(/editable_ids|alex@example|github\.com\/alex|Alex Example/);
+ await review.getByRole('button',{name:'Keep it local'}).click();
+ await expect(page.locator('#analysisResult')).toContainText('Local fallback');
+ await page.locator('#lines').evaluate(el=>el.closest('details').open=true);
+ const skills=page.locator('#lines .section-choice').filter({hasText:'TECHNICAL SKILLS'});
+ await expect(skills.locator('input')).toBeChecked();
+ await expect(skills.locator('small')).toHaveText('2 editable lines · 2 total lines');
+ await expect(page.locator('#lines .section-choice').filter({hasText:'Responsibilities'}).locator('input')).toHaveCount(2);
+ const education=page.locator('#lines .section-choice').filter({hasText:'EDUCATION'});
+ await expect(education.locator('small')).toHaveText('Protected · 1 total line');
+ await expect(education.locator('input')).toHaveCount(0);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ expect(remoteCalls).toBe(0);
 });
