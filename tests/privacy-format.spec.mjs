@@ -219,5 +219,5 @@ test('Continue calls a fixed free model with data collection denied',async({page
  await expect(page.locator('#approve')).toBeEnabled();
  expect(completions).toHaveLength(1);
  expect(completions[0].model).toBe('google/gemma-4-31b-it:free');
- expect(completions[0].provider).toEqual({data_collection:'deny',require_parameters:true});
+ expect(completions[0].provider).toEqual({data_collection:'deny',max_price:{prompt:0,completion:0,request:0},require_parameters:true});
 });
