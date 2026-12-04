@@ -17,6 +17,10 @@ async function setup(page){
  if(state.mode==='network')return r.abort();
  if(state.mode==='expired')return r.fulfill({status:401,json:{}});
  if(state.mode==='server')return r.fulfill({status:503,json:{}});
+ if(state.mode==='mixed'&&b.model!=='openrouter/free')return r.fulfill({status:b.model===fixedModels[0]?429:404,json:{}});
+ if(state.mode==='cooldown')return r.fulfill({status:429,headers:{'Retry-After':'120','Access-Control-Expose-Headers':'Retry-After'},json:{}});
+ if(state.mode==='account-rate')return r.fulfill({status:429,json:{error:{code:429,metadata:{limit_source:'openrouter_free_tier_per_minute'}}}});
+ if(state.mode==='offline-endpoints')return r.fulfill({status:404,json:{}});
  const analysis=b.messages[0].content.startsWith('Identify');
  const data=JSON.parse(b.messages[1].content);
  const result=analysis?{summary:'QA analysis',editable_ids:[3,4]}:{changes:[{id:3,text:'Skills: Java, SQL'+(data.feedback?', query optimization':'')}],missing_skills:['Unverified technology']};
@@ -117,12 +121,49 @@ test('supported original PDF edits preserve the source page and its annotation',
  expect(result.text).toContain('Experience: Optimized SQL queries.');
 });
 
-test('skips completion requests when none of the fixed models is free',async({page})=>{
+test('uses only the free router when catalog prices rule out the preferred models',async({page})=>{
  const state=await setup(page);
  await save(page);
- await page.route('https://openrouter.ai/api/v1/models',r=>r.fulfill({json:{data:mockModels.map(model=>fixedModels.includes(model.id)?{...model,pricing:{prompt:'1',completion:'1'}}:model)}}));
+ await page.route('https://openrouter.ai/api/v1/models',r=>r.fulfill({json:{data:mockModels.map(model=>fixedModels.includes(model.id)?{...model,pricing:{prompt:'0',completion:'0',request:'1'}}:model)}}));
+ await generate(page,'SQL engineer');
+ expect(state.calls.slice(1).map(body=>body.model)).toEqual(['openrouter/free']);
+ expect(state.calls.at(-1).provider).toMatchObject({data_collection:'deny',max_price:{prompt:0,completion:0,request:0}});
+});
+
+test('a 429 and missing endpoints fall back to the free router with the same reviewed input',async({page})=>{
+ const state=await setup(page);await save(page);state.mode='mixed';
+ await generate(page,'SQL engineer');
+ const attempts=state.calls.slice(1);
+ expect(attempts.map(body=>body.model)).toEqual([...fixedModels,'openrouter/free']);
+ for(const body of attempts){
+  expect(body.messages).toEqual(attempts[0].messages);
+  expect(body.provider).toMatchObject({data_collection:'deny',max_price:{prompt:0,completion:0,request:0}});
+  expect(JSON.stringify(body.messages)).not.toContain('alex@example.com');
+ }
+ await expect(page.locator('#generationError')).toBeEmpty();
+});
+
+for(const mode of ['cooldown','account-rate']){
+ test(mode+' stops fallback and blocks another remote submission during the wait',async({page})=>{
+  const state=await setup(page);await save(page);state.mode=mode;
+  await target(page);await page.locator('#jd').fill('SQL engineer');await page.locator('#prompt').click();
+  await expect(page.locator('#generationError')).toContainText('Try again in');
+  await page.locator('#prompt').click();
+  await expect(page.locator('#generationError')).toContainText('Try again in');
+  await expect(page.getByRole('dialog',{name:'Review what goes to OpenRouter'})).toBeHidden();
+  expect(state.calls.slice(1).map(body=>body.model)).toEqual(fixedModels.slice(0,1));
+  await expect(page.locator('#generationManual')).toBeVisible();
+ });
+}
+
+test('when all free endpoints are unavailable the user can edit and approve locally',async({page})=>{
+ const state=await setup(page);await save(page);state.mode='offline-endpoints';
  await target(page);await page.locator('#jd').fill('SQL engineer');await page.locator('#prompt').click();
- await expect(page.locator('#generationError')).toContainText('No configured free OpenRouter model');
- await expect(page.locator('#approve')).toBeDisabled();
- expect(state.calls).toHaveLength(1);
+ await expect(page.locator('#generationError')).toContainText('No eligible free OpenRouter endpoint');
+ await page.getByRole('button',{name:'Edit selected lines locally'}).click();
+ await page.locator('#manual textarea').first().fill('Skills: SQL, Java');
+ await page.locator('#manualApply').click();
+ await page.locator('#approve').click();
+ await expect(page.locator('#preview')).toContainText('Skills: SQL, Java');
+ expect(state.calls.slice(1).map(body=>body.model)).toEqual([...fixedModels,'openrouter/free']);
 });
