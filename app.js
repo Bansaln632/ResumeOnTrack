@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id);function isHeading(t){let x=t.trim().replace(/[:\s]+$/,'');if(!x||x.length>75||/[@\d]|^[•*-]|[.!?]$/.test(x))return false;let words=x.split(/\s+/);if(words.length>9)return false;return /^(?:(?:professional|career|work|employment|technical|personal|academic|educational|relevant|key|core|selected|additional|major|summary of|overview of)\s+)*(?:summary|profile|objective|experience|history|skills|competencies|expertise|qualifications|education|projects?|certifications|certificates|achievements|awards|internships|training|publications|languages|interests|responsibilities|accomplishments|activities|references|technology stack|tools and technologies)(?:\s+(?:summary|overview|and skills|and awards|and training))?$/i.test(x)||(/^[A-Z][A-Z &/()–-]+$/.test(x)&&words.length>=2)||(/:$/.test(t.trim())&&words.length>=2&&words.every(w=>/^[A-Z]/.test(w)||/^(of|and|in|for|the|&)$/.test(w)))}function layoutLines(text){let rows=text.split('\n'),out=[];for(let i=0;i<rows.length;i++){let t=rows[i].trim();if(!t)continue;let prev=out.at(-1);if(i>2&&prev&&!isHeading(prev)&&!isHeading(t)&&!/^[-•*]/.test(t)&&(/[,;]$/.test(prev)||/^(?:[a-z]|\(|and\b|or\b)/.test(t))&&!/^[A-Z][^:]{0,30}:/.test(t)){out[out.length-1]+=' '+t}else out.push(t)}return out}let reviewReady=false;let master=[],allowed=new Set(),proposals=[],finalText='',original=null;let statusTimer;const status=t=>{clearTimeout(statusTimer);$('status').textContent=t;statusTimer=setTimeout(()=>{$('status').textContent=''},9000)};function invalidate(){$('generationError').textContent='';$('generationManual').hidden=true;reviewReady=false;window.rotProgress?.(master.length?1:0,master.length?'Master saved · prepare your target job':'Upload your master resume to begin');$('output').hidden=true;$('approve').disabled=true;proposals=[];$('review').replaceChildren();}let candidates=new Set();function linkLine(t){return /https?:\/\/|www\.|\b(?:linkedin\.com|github\.com|gitlab\.com|bitbucket\.org)\b|^(?:linkedin|github|portfolio|website|social links|professional links)\s*:/i.test(t)}function privateLine(t){return /[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\+?\d[\d ().-]{8,}\d)|\b(?:date of birth|dob|marital status|nationality|passport|aadhaar|address|gender|phone|mobile|email)\s*:/i.test(t)}const workSubheading=/^(?:responsibilities|key responsibilities|accomplishments|achievements|duties|role|highlights)\s*:?$/i;
+const $=id=>document.getElementById(id);function isHeading(t){let x=t.trim().replace(/[:\s]+$/,'');if(!x||x.length>75||/[@\d]|^[•*-]|[.!?]$/.test(x))return false;let words=x.split(/\s+/);if(words.length>9)return false;return /^(?:(?:professional|career|work|employment|technical|personal|academic|educational|relevant|key|core|selected|additional|major|summary of|overview of)\s+)*(?:summary|profile|objective|experience|history|skills|competencies|expertise|qualifications|education|projects?|certifications|certificates|achievements|awards|internships|training|publications|languages|interests|responsibilities|accomplishments|activities|references|technology stack|tools and technologies)(?:\s+(?:summary|overview|and skills|and awards|and training))?$/i.test(x)||(/^[A-Z][A-Z &/()–-]+$/.test(x)&&words.length>=2)||(/:$/.test(t.trim())&&words.length>=2&&words.every(w=>/^[A-Z]/.test(w)||/^(of|and|in|for|the|&)$/.test(w)))}function layoutLines(text){let rows=text.split('\n'),out=[];for(let i=0;i<rows.length;i++){let t=rows[i].trim();if(!t)continue;let prev=out.at(-1);if(i>2&&prev&&!isHeading(prev)&&!isHeading(t)&&!/^[-•*]/.test(t)&&(/[,;]$/.test(prev)||/^(?:[a-z]|\(|and\b|or\b)/.test(t))&&!/^[A-Z][^:]{0,30}:/.test(t)){out[out.length-1]+=' '+t}else out.push(t)}return out}let reviewReady=false;let master=[],allowed=new Set(),proposals=[],finalText='',original=null;let statusTimer;const status=t=>{clearTimeout(statusTimer);$('status').textContent=t;statusTimer=setTimeout(()=>{$('status').textContent=''},9000)};function invalidate({keepLineFit=false}={}){if(!keepLineFit)clearLineFit();$('generationError').textContent='';$('generationManual').hidden=true;reviewReady=false;window.rotProgress?.(master.length?1:0,master.length?'Master saved · prepare your target job':'Upload your master resume to begin');$('output').hidden=true;$('approve').disabled=true;proposals=[];$('review').replaceChildren();}let candidates=new Set();function linkLine(t){return /https?:\/\/|www\.|\b(?:linkedin\.com|github\.com|gitlab\.com|bitbucket\.org)\b|^(?:linkedin|github|portfolio|website|social links|professional links)\s*:/i.test(t)}function privateLine(t){return /[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\+?\d[\d ().-]{8,}\d)|\b(?:date of birth|dob|marital status|nationality|passport|aadhaar|address|gender|phone|mobile|email)\s*:/i.test(t)}const workSubheading=/^(?:responsibilities|key responsibilities|accomplishments|achievements|duties|role|highlights)\s*:?$/i;
 const roleWords=/\b(?:engineer|developer|manager|analyst|architect|designer|consultant|intern|lead|specialist|director|associate|officer|coordinator|executive)\b/i;
 const workDate=/\b(?:19|20)\d{2}\b|\b(?:present|current)\b/i;
 function workContext(index,start){
@@ -345,7 +345,7 @@ $('save').onclick=async()=>{
  if(!analysisCache&&key())analyze().catch(e=>status(e.message));
 };
 $('erase').onclick=async()=>{if(!ready||busy||!confirm('Permanently delete this saved resume and analysis?'))return;working(true,'Deleting saved resume…');try{await queueStorage(()=>commitStorage(null));vaultKey=null;vaultSalt=null;master=[];allowed=new Set();candidates=new Set();original=null;pendingOriginal=null;analysisCache='';finalText='';$('finalEditorPanel')?.remove();$('master').value='';$('analysisResult').textContent='';$('preview').replaceChildren();$('storageInfo').textContent='Resume storage: this device only';draw();renderManual();invalidate();status('Saved resume deleted.');window.rotNavigate?.('profile')}catch(e){status(e.message)}finally{working(false,'')}};$('prompt').onclick=()=>runModify();
-$('load').onclick=()=>{try{invalidate();let raw=$('reply').value.trim();let fenced=raw.match(/\x60\x60\x60(?:json)?\s*([\s\S]*?)\x60\x60\x60/i);if(fenced)raw=fenced[1].trim();if(raw.startsWith(String.fromCharCode(96,96,96)))raw=raw.slice(raw.indexOf('\n')+1,raw.lastIndexOf(String.fromCharCode(96,96,96)));let x=JSON.parse(raw);if(!Array.isArray(x.changes))throw Error('Invalid response');let seen=new Set();for(let c of x.changes){if(!Number.isInteger(c.id)||!allowed.has(c.id)||seen.has(c.id)||typeof c.text!=='string'||!c.text.trim())throw Error('Invalid or locked line in response');seen.add(c.id)}proposals=x.changes.map(c=>({...c,selected:true}));for(let c of proposals){let box=document.createElement('div');box.className='line';let label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=true;check.onchange=()=>{c.selected=check.checked;$('output').hidden=true};label.append(check,' Apply change');let old=document.createElement('p');old.textContent='Original: '+master[c.id];let edit=document.createElement('textarea');edit.value=c.text;edit.oninput=()=>{c.text=edit.value;$('output').hidden=true};let why=document.createElement('small');why.textContent=c.reason||'';box.append(label,old,edit,why);$('review').append(box)}if(Array.isArray(x.missing_skills)&&x.missing_skills.length){let p=document.createElement('p');p.textContent='Missing skills (not added): '+x.missing_skills.join(', ');$('review').append(p)}reviewReady=true;if(!proposals.length){let p=document.createElement('p');p.textContent='No edits were suggested. You can keep your existing resume or make manual edits.';$('review').append(p)}$('approve').disabled=false;status('Review all suggestions before approving.')}catch(e){invalidate();status(e.message)}};
+$('load').onclick=()=>{try{invalidate({keepLineFit:true});let raw=$('reply').value.trim();let fenced=raw.match(/\x60\x60\x60(?:json)?\s*([\s\S]*?)\x60\x60\x60/i);if(fenced)raw=fenced[1].trim();if(raw.startsWith(String.fromCharCode(96,96,96)))raw=raw.slice(raw.indexOf('\n')+1,raw.lastIndexOf(String.fromCharCode(96,96,96)));let x=JSON.parse(raw);if(!Array.isArray(x.changes))throw Error('Invalid response');let seen=new Set();for(let c of x.changes){if(!Number.isInteger(c.id)||!allowed.has(c.id)||seen.has(c.id)||typeof c.text!=='string'||!c.text.trim())throw Error('Invalid or locked line in response');seen.add(c.id)}proposals=x.changes.map(c=>({...c,selected:true}));for(let c of proposals){let box=document.createElement('div');box.className='line';let label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=true;check.onchange=()=>{c.selected=check.checked;$('output').hidden=true};label.append(check,' Apply change');let old=document.createElement('p');old.textContent='Original: '+master[c.id];let edit=document.createElement('textarea');edit.value=c.text;edit.oninput=()=>{c.text=edit.value;$('output').hidden=true};let why=document.createElement('small');why.textContent=c.reason||'';box.append(label,old,edit,why);$('review').append(box)}if(Array.isArray(x.missing_skills)&&x.missing_skills.length){let p=document.createElement('p');p.textContent='Missing skills (not added): '+x.missing_skills.join(', ');$('review').append(p)}reviewReady=true;if(!proposals.length){let p=document.createElement('p');p.textContent='No edits were suggested. You can keep your existing resume or make manual edits.';$('review').append(p)}$('approve').disabled=false;status('Review all suggestions before approving.')}catch(e){invalidate();status(e.message)}};
 $('approve').onclick=()=>{if(!reviewReady||busy)return;let out=[...master];for(let c of proposals)if(c.selected&&allowed.has(c.id)){if(!c.text.trim())return status('Replacement cannot be empty');out[c.id]=c.text}finalText=out.join('\n');$('preview').replaceChildren(...layoutLines(finalText).map((t,i)=>{let p=document.createElement('span');p.className=i===0?'resume-name':i<3?'resume-contact':isHeading(t)?'resume-heading':'resume-line';p.textContent=t;return p}).flatMap((p,i)=>i?[document.createTextNode('\n'),p]:[p]));$('output').hidden=false;renderFinalEditor();updateExportFormat();window.rotNavigate?.('output');window.rotProgress?.(4,'Resume approved · ready to download')};function updateExportFormat(){const hasText=!!finalText.trim();$('pdf').disabled=!hasText;$('word').disabled=!hasText;const sourceDocx=!!original&&/\.docx$/i.test(original.name),sourcePdf=!!original&&/\.pdf$/i.test(original.name),unchanged=finalText===master.join('\n');$('original').disabled=!hasText||!(sourceDocx||sourcePdf);$('original').textContent=sourcePdf?'Download original PDF':'Download original-design Word';$('formatNote').textContent=sourceDocx?'Original format recommended. Word preserves source styles; longer text may reflow.':sourcePdf?(unchanged?'Original PDF available without changes.':'Experimental original PDF editing: only supported equal-width text replacements; unsupported edits are blocked.'):'Original design unavailable for pasted text. Choose an ATS export below.';}
 function renderFinalEditor(){
  let preview=$('preview'), prior=$('finalEditorPanel');if(prior)prior.remove();
@@ -590,7 +590,9 @@ async function remoteAI(instruction,data,validateResponse){
   try{
    if(!result||result.error)throw Error('Provider returned an error');
    recordUsage(result);
-   const content=result.choices?.[0]?.message?.content;
+   const choice=result.choices?.[0];
+   if(choice?.finish_reason==='length'){issues.add('response cut off');continue}
+   const content=choice?.message?.content;
    const text=typeof content==='string'?content:Array.isArray(content)?content.map(part=>typeof part==='string'?part:typeof part?.text==='string'?part.text:part?.text?.value||'').join(''):'';
    const parsed=JSON.parse(text.trim().replace(/^```(?:json)?\s*/i,'').replace(/```$/,''));
    if(instruction.startsWith('Identify')?(!Array.isArray(parsed.editable_ids)||typeof parsed.summary!=='string'):!Array.isArray(parsed.changes))throw Error('Unexpected response');
@@ -601,15 +603,93 @@ async function remoteAI(instruction,data,validateResponse){
   }
  }
  if(issues.size===1&&issues.has('endpoint unavailable'))throw Error(MODEL_UNAVAILABLE);
- const hint=Date.now()<remoteRetryUntil?' Try again in about a minute or edit locally.':' Try again later or edit locally.';
+ const hint=Date.now()<remoteRetryUntil?' Try again in about a minute or use the local line review.':
+  issues.has('response cut off')?' Try with fewer selected lines or use the local line review.':' Try again later or use the local line review.';
  throw Error('Free OpenRouter models could not complete this request ('+[...issues].join(', ')+').'+hint);
 }
-function working(on,msg){busy=on;$('progress').hidden=!on;$('progressText').textContent=msg;$('prompt').disabled=on;$('analyze').disabled=on;$('save').disabled=on;$('master').disabled=on;$('file').disabled=on;$('jd').disabled=on;$('jdfile').disabled=on;$('feedback').disabled=on;$('lines').inert=on;$('approve').disabled=on||!reviewReady}
+const FIT_STOP_WORDS=new Set(('a an and are as at be been being both by can could for from had has have having how if in into is it its may must of on or our shall should such than that the their then there these they this those through to using use used very was we were what when where which who will with would you your about across also all any each more most other over per so some up able ability actively basic candidate candidates demonstrated demonstrable familiarity familiar knowledge preferred preferable preferred qualification qualifications proficiency proficient required requirement requirements role roles responsibilities responsibility strong strength successful team work working experience experienced understanding skill skills minimum least plus including').split(' '));
+function fitTerms(text){
+ const words=text.toLowerCase().normalize('NFKC').match(/(?:\.[\p{L}]+|[\p{L}\p{N}]+(?:[./][\p{L}\p{N}]+)*(?:\+\+|#)?)/gu)||[];
+ return [...new Set(words.filter(word=>!FIT_STOP_WORDS.has(word)))];
+}
+function jobFitRequirements(job){
+ return job.split(/\r?\n|;+|(?<=[.!?])\s+(?=[\p{Lu}\d])/u).flatMap(raw=>{
+  const text=raw.replace(/^\s*(?:[-*•▪]+\s*|\d+[.)]\s+)/u,'').trim();
+  if(!text||text.endsWith(':'))return [];
+  const terms=fitTerms(text);
+  return terms.length?[{text,terms}]:[];
+ });
+}
+function assessResumeLine(line,requirements){
+ const terms=new Set(fitTerms(line));
+ let best=null;
+ for(const requirement of requirements){
+  const shared=requirement.terms.filter(term=>terms.has(term));
+  if(!shared.length)continue;
+  const coverage=shared.length/requirement.terms.length;
+  if(!best||coverage>best.coverage||(coverage===best.coverage&&shared.length>best.shared.length)){
+   best={requirement,shared,coverage};
+  }
+ }
+ if(!best)return {label:'No clear wording match',tip:'If you have relevant experience, add a separate line that shows it.'};
+ const requirement=best.requirement.text;
+ if(/\b(?:no|not|never|without)\b/i.test(line))return {label:'Check the context',requirement,tip:'Check whether this line shows the experience or only mentions it.'};
+ if(best.coverage===1)return {label:'Direct wording match',requirement,tip:'Keep this line and add a concrete outcome if you can verify it.'};
+ return {label:'Related wording',requirement,tip:'If accurate, explain how your work addresses the rest of this requirement.'};
+}
+function clearLineFit(){
+ for(const id of ['lineFitTarget','lineFitChanges']){
+  $(id).hidden=true;
+  $(id).querySelector('ol').replaceChildren();
+ }
+}
+function renderLineFit(){
+ const requirements=jobFitRequirements($('jd').value);
+ const rows=[...allowed].sort((a,b)=>a-b).map(id=>{
+  const line=master[id];
+  return {id,line,...assessResumeLine(line,requirements)};
+ });
+ for(const id of ['lineFitTarget','lineFitChanges']){
+  const panel=$(id),list=panel.querySelector('ol'),fragment=document.createDocumentFragment();
+  for(const row of rows){
+   const li=document.createElement('li');li.className='line fit-line';li.dataset.line=row.id;
+   const text=document.createElement('p');text.className='fit-original';text.textContent=row.line;
+   const evidence=document.createElement('p'),label=document.createElement('strong');
+   label.textContent=row.label;evidence.append(label);
+   if(row.requirement)evidence.append(' · Job asks: '+row.requirement);
+   const tip=document.createElement('p');tip.textContent='Suggestion: '+row.tip;
+   li.append(text,evidence,tip);fragment.append(li);
+  }
+  list.replaceChildren(fragment);panel.hidden=rows.length===0;
+ }
+}
+function canReviewJobFit(){
+ if(busy||!ready)return false;
+ if($('master').value!==master.join('\n')){status('Save the master resume first.');return false}
+ if(!allowed.size||!$('jd').value.trim()){status('Select editable sections and enter a job description.');return false}
+ return true;
+}
+function openLocalEditor(){
+ window.rotNavigate?.('changes');
+ $('manual').closest('details').open=true;
+ const heading=$('lineFitChanges').querySelector('h3');
+ if(!$('lineFitChanges').hidden)heading.focus();
+ else $('manual').querySelector('textarea')?.focus();
+}
+$('localFit').onclick=()=>{
+ if(!canReviewJobFit())return;
+ renderLineFit();
+ openLocalEditor();
+};
+$('jd').addEventListener('input',clearLineFit);
+$('master').addEventListener('input',clearLineFit);
+
+function working(on,msg){busy=on;$('progress').hidden=!on;$('progressText').textContent=msg;$('prompt').disabled=on;$('localFit').disabled=on;$('analyze').disabled=on;$('save').disabled=on;$('master').disabled=on;$('file').disabled=on;$('jd').disabled=on;$('jdfile').disabled=on;$('feedback').disabled=on;$('lines').inert=on;$('approve').disabled=on||!reviewReady}
 async function analyze(){if(busy||!ready||!master.length)return;if(!key())return;let cached=analysisCache;if(cached){$('analysisResult').textContent=cached;draw();return}working(true,'Analyzing resume…');try{let safe=safeCandidates();let lines=master.map((text,id)=>({id,text:redact(text)})).filter(x=>safe.has(x.id)&&!/\[email\]|\[number\]/.test(x.text));let x=await ai('Identify existing technical skills and responsibility lines only. Never select personal details, dates, education, employer names, job titles or headings. Return {summary:string,editable_ids:number[]}.',lines);if(!Array.isArray(x.editable_ids)||typeof x.summary!=='string')throw Error('Invalid analysis. Retry.');allowed=new Set(x.editable_ids.filter(id=>Number.isInteger(id)&&lines.some(l=>l.id===id)));candidates=new Set(allowed);analysisCache=x.summary;await persist();draw();renderManual();$('analysisResult').textContent=x.summary;status(x.local_note||'AI identified editable sections. Verify selections before modifying.');window.rotProgress?.(1,'Master analyzed · confirm editable lines to continue')}finally{working(false,'')}}
 $('analyze').onclick=()=>analyze().catch(e=>status(e.message));
-async function runModify(){if(busy||!ready)return;if(!allowed.size||!$('jd').value.trim())return status('Select editable sections and enter a job description.');if($('master').value!==master.join('\n'))return status('Save the master resume first.');invalidate();if(Date.now()<remoteRetryUntil)return showGenerationError(cooldownError());working(true,'Matching resume to job description…');try{let x=await ai('Rewrite only supplied editable lines to match the job description. Preserve facts and never invent skills, metrics, experience or credentials. Return {changes:[{id:number,text:string,reason:string}],missing_skills:string[]}. Omit unchanged lines.',{resume:[...allowed].map(id=>({id,text:redact(master[id])})).filter(l=>!l.text.includes('[email]')&&!l.text.includes('[number]')),jd:redact($('jd').value),feedback:redact($('feedback').value)});if(!x)return;$('reply').value=JSON.stringify(x);$('load').click();$('reply').value='';if(reviewReady){window.rotNavigate?.('changes');window.rotProgress?.(2,'AI suggestions ready · review and approve');}}catch(e){showGenerationError(e)}finally{working(false,'')}}
+async function runModify(){if(!canReviewJobFit())return;invalidate();renderLineFit();if(Date.now()<remoteRetryUntil)return showGenerationError(cooldownError());working(true,'Matching resume to job description…');try{let x=await ai('Rewrite only supplied editable lines to match the job description. Preserve facts and never invent skills, metrics, experience or credentials. Return {changes:[{id:number,text:string,reason:string}],missing_skills:string[]}. Omit unchanged lines.',{resume:[...allowed].map(id=>({id,text:redact(master[id])})).filter(l=>!l.text.includes('[email]')&&!l.text.includes('[number]')),jd:redact($('jd').value),feedback:redact($('feedback').value)});if(!x)return;$('reply').value=JSON.stringify(x);$('load').click();$('reply').value='';if(reviewReady){window.rotNavigate?.('changes');window.rotProgress?.(2,'AI suggestions ready · review and approve');}}catch(e){showGenerationError(e)}finally{working(false,'')}}
 function showGenerationError(error){$('generationError').textContent=error.message;$('generationManual').hidden=false;window.rotNavigate?.('target')}
-$('generationManual').onclick=()=>{window.rotNavigate?.('changes');$('manual').closest('details').open=true;$('manual').querySelector('textarea')?.focus()};
+$('generationManual').onclick=openLocalEditor;
 $('workspace').hidden=true;callback().then(async()=>{if(key()){$('authTitle').textContent='Preparing your workspace';$('authDetail').textContent='Restoring your saved resume and preferences…';await restore()}authUI();$('authLoading').hidden=true;$('login').hidden=false;if(key()){showUsage();refreshUsage()}if(key()&&master.length){window.rotProgress?.(1,'Master saved · confirm editable lines to continue');if(analysisCache&&allowed.size){window.rotNavigate?.('target')}else analyze().catch(e=>status(e.message))}}).catch(e=>{$('authLoading').hidden=true;$('login').hidden=false;$('connection').textContent=e.message;$('connect').hidden=false;$('disconnect').hidden=true});
 
 function getUsage(){try{return JSON.parse(sessionStorage.getItem('rot-usage'))||{requests:0,tokens:0,cost:0,reported:0,model:''}}catch{return {requests:0,tokens:0,cost:0,reported:0,model:''}}}
